@@ -14,12 +14,19 @@ function error(status: number, message: string) {
 function validInput(
   input: unknown,
   action: CollectorAction,
-): input is { session: string | null; confirmed: boolean; revision?: string } {
+): input is {
+  session: string | null;
+  confirmed: boolean;
+  revision?: string;
+  resume_shadow?: true;
+} {
   return (
     !!input &&
     typeof input === "object" &&
     (action === "return_home"
-      ? Object.keys(input).length === 3 &&
+      ? ("resume_shadow" in input
+          ? input.resume_shadow === true && Object.keys(input).length === 4
+          : Object.keys(input).length === 3) &&
         "revision" in input &&
         typeof input.revision === "string" &&
         !!input.revision.trim()

@@ -80,7 +80,17 @@ const prompts = {
 } as const;
 export type DialogKind = keyof typeof prompts | "edit";
 
-function gripperNotice(kind: DialogKind, shadow?: CollectorState["shadow"]) {
+function motionNotice(kind: DialogKind, shadow?: CollectorState["shadow"]) {
+  if (kind === "return_home" && shadow?.state === "on") {
+    if (shadow.gripper_mode !== "follow")
+      return "回位时暂停跟随，核验通过后自动恢复。";
+    return (
+      (shadow.gripper_managed
+        ? "请先放下物体并松开右爪。回位时暂停跟随，左爪卸力，核验通过后重新使能并恢复跟随。"
+        : "请先放下物体。回位时双臂和夹爪暂停跟随，核验通过后自动恢复。") +
+      (shadow.gripper_spring ? "右爪会主动回弹。" : "")
+    );
+  }
   if (shadow?.gripper_mode !== "follow") return;
   const managed = shadow.gripper_managed;
   const spring = shadow.gripper_spring ? "右爪会主动回弹。" : "";
@@ -130,7 +140,7 @@ export function CollectorDialog({
   }, [requiresHome, local]);
 
   const title = kind === "edit" ? "设置 HOME 点" : prompts[kind][0];
-  const gripper = gripperNotice(kind, shadow);
+  const notice = !local && !reason && motionNotice(kind, shadow);
   return (
     <Modal title={title} onClose={onClose} locked={saving}>
       {kind === "edit" ? (
@@ -138,7 +148,7 @@ export function CollectorDialog({
       ) : (
         <p>{local ? "演示操作，仅更新当前页面。" : prompts[kind][2]}</p>
       )}
-      {gripper && <p className={styles.warning}>{gripper}</p>}
+      {notice && <p className={styles.warning}>{notice}</p>}
       {requiresHome && !home && !error && <p role="status">读取 HOME 设置…</p>}
       {kind === "return_home" && home && (
         <div className={styles.target}>

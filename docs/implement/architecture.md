@@ -52,7 +52,7 @@
 
 [CaptureWorkspace](../../src/components/collection/CaptureWorkspace.tsx) 组装控制区、[CameraGrid](../../src/components/collection/CameraGrid.tsx) 和 [CollectorDialog](../../src/components/collection/CollectorDialog.tsx)。页面可见时 [useCollector](../../src/components/collection/useCollector.ts) 每次读取完成 500 ms 后再请求，隐藏或卸载会取消请求。现场状态结构见 [lib/collector.ts](../../src/lib/collector.ts)。影子信号灯和启停按钮根据 `shadow.state` 同步更新。界面通过 `blockedReason` 预判操作可用性，后端复核会话、版本和控制权。操作请求只发一次。提交时递增操作序号，忽略先前发出的轮询结果。若后端仅返回受理回执，按钮保持禁用直至新一轮状态查询完成。演示模式不请求硬件，批次草稿和模拟控制状态分开。
 
-回位按钮和提交前的 `reasonFor` 共用 `blockedReason`。仅当 `shadow.state` 为 `off`、`shadow.busy` 为假且双臂控制锁均空闲时，回位才进入双臂启动检查。回位确认期间若影子状态、会话或连接发生变化，CaptureWorkspace 将该弹框标记为已失效。即使随后恢复空闲，也须重新打开弹框读取 HOME 配置。
+回位按钮和提交前的 `reasonFor` 共用 `blockedReason`。影子为 `off` 时要求双锁空闲，`on` 时要求双锁均由当前任务持有。两种情况都要通过双臂启动检查，并排除录制、保存、影子切换和其他回位操作。CaptureWorkspace 在打开确认框时记录影子状态和会话，任一变化或回位条件失效时须关闭后重新核对。影子回位由原持锁线程执行，页面把 `state=homing` 与 `shadow.state=on` 组合显示为「回位中」。回位结束后，影子从 `starting` 回到 `on` 才恢复可用。
 
 采集状态中的 `shadow.gripper_mode` 可为 `off`、`observe`、`follow` 或 `invalid`。信号灯展示配置，不能据此判断夹爪实际运动状态。仅在 `follow` 时，CollectorDialog 根据 `gripper_managed` 和 `gripper_spring` 两个可选布尔值补充左爪使能与卸力、右爪主动回弹的说明。旧接口未返回模式时保留原提示，不根据 `gripper_configured` 推测跟随方式。三个字段仅供显示，不写入操作请求。
 
@@ -79,7 +79,7 @@
 
 关节和电机查询只允许 `left` 和 `right`。关节、状态和概览查询均不接受参数。详情只接受一个非空 `id`，从概览的 `recordings[].id` 取得。服务端重新编码该值，拒绝目录分隔符和 `..`。未开放标注、上传和清理接口。
 
-动作只允许 `preview_on`、`preview_off`、`return_home`、`shadow_on`、`shadow_off`、`start`、`stop`，携带 session、confirmed，回位附带 revision。HOME 保存需要两组七轴角度、revision 和 confirmed。写请求要求同源 Origin 和 JSON。预览仅允许 wrist、gemini 和 depth。[流转发](../../src/lib/server/collectorStream.ts) 校验 MIME 和分隔符，客户端断开或连续 7 秒没有完整 JPEG 时释放上游。放大画面时卸载原位置的流。
+动作只允许 `preview_on`、`preview_off`、`return_home`、`shadow_on`、`shadow_off`、`start`、`stop`，携带 session、confirmed，回位附带 revision。仅在影子跟随中打开确认框并确认回位时额外发送 `resume_shadow: true`，独立回位不传。该字段仅允许出现在 `return_home` 请求中，传入时必须为布尔真值。后端复核请求与当前影子状态一致性。HOME 保存需要两组七轴角度、revision 和 confirmed。写请求要求同源 Origin 和 JSON。预览仅允许 wrist、gemini 和 depth。[流转发](../../src/lib/server/collectorStream.ts) 校验 MIME 和分隔符，客户端断开或连续 7 秒没有完整 JPEG 时释放上游。放大画面时卸载原位置的流。
 
 ## 转发约定
 

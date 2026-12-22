@@ -104,6 +104,40 @@ test("采集操作只接受同源白名单动作和约定的 JSON 字段", async
   expect(requests).toEqual([]);
 });
 
+test("仅确认过的影子回位可传 resume_shadow 真值，其他动作拒绝该字段", async ({
+  request,
+}) => {
+  const post = (action: string, data: object) =>
+    request.post(prefix + action, { headers, data });
+  const data = { ...accepted, revision, resume_shadow: true };
+  for (const wrong of [false, 1, "true", null]) {
+    expect(
+      (await post("return_home", { ...data, resume_shadow: wrong })).status(),
+    ).toBe(400);
+  }
+  for (const action of [
+    "shadow_on",
+    "shadow_off",
+    "stop",
+    "start",
+    "preview_on",
+    "preview_off",
+  ]) {
+    expect(
+      (await post(action, { ...accepted, resume_shadow: true })).status(),
+    ).toBe(400);
+  }
+  expect((await post("return_home", { ...data, extra: 1 })).status()).toBe(400);
+  expect(
+    (await post("return_home", { ...data, confirmed: false })).status(),
+  ).toBe(409);
+  expect(requests).toEqual([]);
+  expect((await post("return_home", data)).status()).toBe(200);
+  expect(requests).toEqual([
+    { path: "POST /api/collection/actions/return_home", body: data },
+  ]);
+});
+
 test("七种操作各向 DataCenter 发一次同名请求，不传凭证或 Cookie", async ({
   request,
 }) => {
@@ -278,7 +312,16 @@ test("双臂空闲才能启动影子，双臂归属本服务且三路就绪才�
   expect(blockedReason(state, "start")).toBeTruthy();
   expect(blockedReason(state, "return_home")).toBeTruthy();
   state.control.left = own;
-  expect(blockedReason(state, "return_home")).toContain("请先停止影子模式");
+  expect(blockedReason(state, "return_home")).toBeNull();
+  expect(
+    blockedReason(
+      { ...state, shadow: { ...state.shadow, busy: true } },
+      "return_home",
+    ),
+  ).toBeTruthy();
+  expect(
+    blockedReason({ ...state, state: "homing" }, "return_home"),
+  ).toBeTruthy();
   for (const phase of ["starting", "stopping", "error"] as const) {
     expect(
       blockedReason(

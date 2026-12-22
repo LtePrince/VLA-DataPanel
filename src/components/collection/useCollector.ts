@@ -292,13 +292,16 @@ export function useCollector() {
   async function execute(
     action: CollectorAction,
     confirmed: boolean,
-    homeRevision?: string,
+    home?: { revision: string; resumeShadow: boolean },
   ) {
     if (
       !state ||
       pending ||
       revision !== actionId.current ||
       reasonFor(action) ||
+      (action === "return_home" &&
+        (!home?.revision ||
+          home.resumeShadow !== (state.shadow.state === "on"))) ||
       (needsConfirmation(state, action) && !confirmed)
     )
       return;
@@ -317,7 +320,10 @@ export function useCollector() {
         {
           session: state.session,
           confirmed,
-          ...(action === "return_home" && { revision: homeRevision }),
+          ...(action === "return_home" && {
+            revision: home?.revision,
+            ...(home?.resumeShadow && { resume_shadow: true }),
+          }),
         },
       );
       if (isCollectorState(response)) {

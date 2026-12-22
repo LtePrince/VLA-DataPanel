@@ -120,10 +120,6 @@ export function blockedReason(
   if (action === "stop") return null;
   if (session !== null || state.state === "recording")
     return "请先停止数据采集";
-  if (action === "return_home" && shadow.state !== "off")
-    return shadow.state === "stopping"
-      ? "请等待影子模式停止后再回 HOME"
-      : "请先停止影子模式，再回 HOME";
   if (["homing", "starting", "stopping"].includes(state.state))
     return state.text || "采集台正在执行任务";
   if (action === "preview_on" || action === "preview_off") {
@@ -131,16 +127,24 @@ export function blockedReason(
     if (action === "preview_on") return preview.user_on ? "预览已开启" : null;
     return preview.user_on ? null : "预览未开启";
   }
+  if (action === "return_home" && shadow.state === "starting")
+    return "请等待影子模式启动完成后再回 HOME";
+  if (action === "return_home" && shadow.state === "stopping")
+    return "请等待影子模式停止后再回 HOME";
   if (shadow.busy || ["starting", "stopping"].includes(shadow.state))
     return shadow.msg || "正在切换影子模式";
   if (action === "shadow_off")
     return shadow.state === "off" ? "影子模式未开启" : null;
 
   const arms = [control.left, control.right];
-  const owned = arms.every((arm) => arm.owned && arm.held === true);
-  if (action === "start") {
+  if (
+    action === "start" ||
+    (action === "return_home" && shadow.state === "on")
+  ) {
     if (shadow.state !== "on") return "影子模式未开启";
-    if (!owned) return "影子模式尚未取得双臂控制权";
+    if (!arms.every((arm) => arm.owned && arm.held === true))
+      return "影子模式尚未取得双臂控制权";
+    if (action === "return_home") return null;
     if (
       !preview.enabled ||
       !preview.user_on ||

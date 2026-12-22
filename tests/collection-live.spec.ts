@@ -24,6 +24,7 @@ let frame: Buffer;
 let current = preset;
 let shadowState: CollectorState["shadow"]["state"] = "off";
 let recording = false;
+let homing = false;
 let offline = false;
 let occupied = false;
 let ready = true;
@@ -93,19 +94,22 @@ function snapshot(): CollectorState {
   return {
     session: recording ? "session-ui" : null,
     sdk_auto_motion_mode: autoMode,
-    state: recording ? "recording" : "idle",
-    text: recording ? "正在录制" : "空闲",
+    state: recording ? "recording" : homing ? "homing" : "idle",
+    text: recording ? "正在录制" : homing ? "正在回 HOME" : "空闲",
     ep: recording ? 1 : 0,
     ep_saved: 0,
     ep_time: recording ? 1.5 : null,
     error: null,
     shadow: {
       state: shadowState,
-      busy: shadowState === "starting" || shadowState === "stopping",
+      busy:
+        shadowState === "starting" ||
+        shadowState === "stopping" ||
+        (shadow && homing),
       gripper_configured:
         gripper.gripper_mode === "observe" || gripper.gripper_mode === "follow",
       ...gripper,
-      msg: "",
+      msg: shadow && homing ? "正在回 HOME，暂停跟随" : "",
     },
     preview: {
       enabled: true,
@@ -210,7 +214,7 @@ test.beforeEach(async ({ page }) => {
   arms.right = readyArm();
   current = preset;
   shadowState = "off";
-  recording = offline = refuse = occupied = false;
+  recording = homing = offline = refuse = occupied = false;
   ready = true;
   polls = writes.length = 0;
   streams.clear();
@@ -360,13 +364,15 @@ test("现场先回 HOME，影子启停与录制按各自的确认流程执行", 
   await expect(shadowLight(page, "跟随中")).toBeVisible();
   await expect(page.getByText(removed)).toHaveCount(0);
   await expect(button(page, "开始采集")).toBeEnabled();
-  await expect(button(page, "回 HOME")).toBeDisabled();
+  await expect(button(page, "回 HOME")).toBeEnabled();
   await button(page, "开始采集").click();
   await expect(button(page, "停止采集")).toBeEnabled();
+  await expect(button(page, "回 HOME")).toBeDisabled();
   await expect(button(page, "停止影子模式")).toBeDisabled();
   await confirmAction(page, "停止采集", "确认停止");
   await expect(button(page, "开始采集")).toBeEnabled();
   expect(shadowState).toBe("on");
+  await confirmAction(page, "回 HOME", "确认回 HOME");
   await confirmAction(page, "停止影子模式", "确认停止");
   await expect(button(page, "开始影子模式")).toBeEnabled();
   await expect(shadowLight(page, "未开启")).toBeVisible();
@@ -386,6 +392,10 @@ test("现场先回 HOME，影子启停与录制按各自的确认流程执行", 
     {
       path: "/api/collection/actions/stop",
       body: { session: "session-ui", confirmed: true },
+    },
+    {
+      path: "/api/collection/actions/return_home",
+      body: { ...confirmed, revision, resume_shadow: true },
     },
     { path: "/api/collection/actions/shadow_off", body: confirmed },
   ]);
@@ -431,7 +441,12 @@ test("跟随配置仅在对应动作确认时提示使能、卸力和回弹", as
   await page.keyboard.press("Escape");
   shadowState = "on";
   await expect(shadowLight(page, "跟随中")).toBeVisible();
-  await expect(button(page, "回 HOME")).toBeDisabled();
+  await button(page, "回 HOME").click();
+  await expect(dialog).toContainText(
+    /放下物体并松开右爪.*暂停跟随.*左爪卸力.*重新使能并恢复跟随/,
+  );
+  await expect(dialog).toContainText("右爪会主动回弹");
+  await page.keyboard.press("Escape");
   await button(page, "停止影子模式").click();
   await expect(dialog).toContainText(/请先放下物体并松开右爪.*左爪.*卸力/);
   await expect(dialog).toContainText("右爪可能保持回弹力");
@@ -458,6 +473,11 @@ test("仅采样或未托管的夹爪不提示自动使能和卸力", async ({ pa
   await expect(dialog).not.toContainText(/使能|主动回弹/);
   await page.keyboard.press("Escape");
   shadowState = "on";
+  await expect(shadowLight(page, "跟随中")).toBeVisible();
+  await button(page, "回 HOME").click();
+  await expect(dialog).toContainText("双臂和夹爪暂停跟随");
+  await expect(dialog).not.toContainText(/卸力|使能|回弹/);
+  await page.keyboard.press("Escape");
   await button(page, "停止影子模式").click();
   await expect(dialog).toContainText("请先放下物体");
   await expect(dialog).not.toContainText("卸力");
@@ -489,23 +509,64 @@ test("操作受理后保持按钮禁用，直到读到新状态", async ({ page 
   expect(writes).toHaveLength(1);
 });
 
-test("影子模式启停期间禁用回 HOME，悬停提示随状态更新", async ({ page }) => {
+test("影子启停期间禁用回 HOME，跟随中双锁齐全可回位", async ({ page }) => {
   shadowState = "starting";
   await openCollection(page, 375);
   const home = button(page, "回 HOME");
   const tip = page.getByRole("tooltip");
   await expect(home).toBeDisabled();
-  await hoverTip(home, /请先停止影子模式，再回 HOME/);
+  await hoverTip(home, /请等待影子模式启动完成后再回 HOME/);
   shadowState = "on";
   await expect(shadowLight(page, "跟随中")).toBeVisible();
+  await expect(home).toBeEnabled();
+  await expect(tip).toBeHidden();
+  await page.mouse.move(1, 1);
+  occupied = true;
   await expect(home).toBeDisabled();
-  await expect(tip).toContainText("请先停止影子模式，再回 HOME");
+  await hoverTip(home, /尚未取得双臂控制权/);
+  occupied = false;
+  await expect(home).toBeEnabled();
+  await page.mouse.move(1, 1);
+  homing = true;
+  await expect(shadowLight(page, "回位中")).toHaveAttribute(
+    "data-state",
+    "homing",
+  );
+  await expect(home).toBeDisabled();
+  await expect(button(page, "停止影子模式")).toBeDisabled();
+  await expect(button(page, "开始采集")).toBeDisabled();
+  await hoverTip(home, /正在回 HOME/);
+  homing = false;
+  shadowState = "starting";
+  await expect(tip).toContainText("请等待影子模式启动完成后再回 HOME");
   shadowState = "stopping";
   await expect(tip).toContainText("请等待影子模式停止后再回 HOME");
   await expect(home).toBeDisabled();
   shadowState = "off";
   await expect(home).toBeEnabled();
   await expect(tip).toBeHidden();
+  expect(writes).toEqual([]);
+});
+
+test("影子回位确认期间控制锁变化后不能复用旧确认", async ({ page }) => {
+  shadowState = "on";
+  gripper = { gripper_mode: "observe" };
+  await openCollection(page);
+  await button(page, "回 HOME").click();
+  const dialog = page.getByRole("dialog");
+  const confirm = button(page, "确认回 HOME");
+  await expect(confirm).toBeEnabled();
+  await expect(dialog).toContainText("回位时暂停跟随");
+  await expect(dialog).not.toContainText(/卸力|重新使能/);
+  occupied = true;
+  await expect(dialog.getByRole("alert")).toContainText("现场状态已变化");
+  await expect(confirm).toBeDisabled();
+  occupied = false;
+  await expect(
+    page.locator("button").filter({ hasText: /^回 HOME$/ }),
+  ).toBeEnabled();
+  await expect(confirm).toBeDisabled();
+  await page.keyboard.press("Escape");
   expect(writes).toEqual([]);
 });
 

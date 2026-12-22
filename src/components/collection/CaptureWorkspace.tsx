@@ -34,6 +34,7 @@ const shadowModes = {
     action: "shadow_on",
   },
   on: { label: "跟随中", button: "停止影子模式", action: "shadow_off" },
+  homing: { label: "回位中", button: "停止影子模式", action: "shadow_off" },
   stopping: {
     label: "停止中",
     button: "正在停止影子模式",
@@ -111,7 +112,10 @@ export function CaptureWorkspace() {
   const recording = !!state?.session || state?.state === "recording";
   const saving = recording && state?.state === "stopping";
   const preview = !!state?.preview.user_on;
-  const shadowState = state?.shadow.state ?? "unknown";
+  const shadowState =
+    state?.state === "homing" && state.shadow.state === "on"
+      ? "homing"
+      : (state?.shadow.state ?? "unknown");
   const shadow = shadowModes[shadowState];
   const shadowLabel = `影子模式：${shadow.label}`;
   const gripperMode = state?.shadow.gripper_mode;
@@ -161,18 +165,13 @@ export function CaptureWorkspace() {
   const changed =
     dialog &&
     (dialog.session !== state?.session || dialog.shadow !== shadowState);
-  // 已打开的回位确认不能在影子模式启停后重新生效。
-  if (
-    dialog?.kind === "return_home" &&
-    !dialog.expired &&
-    (changed || state?.shadow.busy)
-  )
+  const blocked = dialog && reason(dialog.kind);
+  // 影子状态或回位条件改变后，不能复用上次确认。
+  if (dialog?.kind === "return_home" && !dialog.expired && (changed || blocked))
     setDialog({ ...dialog, expired: true });
   const dialogReason =
     dialog &&
-    (dialog.expired || changed
-      ? "现场状态已变化，请关闭后重新核对"
-      : reason(dialog.kind));
+    (dialog.expired || changed ? "现场状态已变化，请关闭后重新核对" : blocked);
   const shadowHint =
     state?.shadow.busy || state?.shadow.state === "error"
       ? state.shadow.msg
@@ -330,7 +329,11 @@ export function CaptureWorkspace() {
           onSave={saveHome}
           onConfirm={(revision) => {
             if (dialog.kind === "edit" || dialogReason) return;
-            void execute(dialog.kind, true, revision);
+            const home =
+              dialog.kind === "return_home" && revision
+                ? { revision, resumeShadow: dialog.shadow === "on" }
+                : undefined;
+            void execute(dialog.kind, true, home);
             setDialog(undefined);
           }}
         />
