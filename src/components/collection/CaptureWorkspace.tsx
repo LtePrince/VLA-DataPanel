@@ -125,9 +125,8 @@ export function CaptureWorkspace() {
     state?.state === "homing" && state.shadow.state === "on"
       ? "homing"
       : (state?.shadow.state ?? "unknown");
-  const shadow = canStopShadowStartup(state)
-    ? shadowModes.on
-    : shadowModes[shadowState];
+  const canStopStartup = canStopShadowStartup(state);
+  const shadow = canStopStartup ? shadowModes.on : shadowModes[shadowState];
   const shadowLabel = `影子模式：${shadowModes[shadowState].label}`;
   const gripperMode = state?.shadow.gripper_mode;
   const following = shadowState === "on";
@@ -135,6 +134,7 @@ export function CaptureWorkspace() {
     following || shadowState === "starting"
       ? state?.shadow.follower_grip
       : null;
+  const aligning = canStopStartup && grip?.phase === "opening";
   const gripLabel = grip ? `左爪 · ${gripPhases[grip.phase]}` : undefined;
   const cameraAction = preview ? "preview_off" : "preview_on";
   const recordAction = recording ? "stop" : "start";
@@ -198,14 +198,16 @@ export function CaptureWorkspace() {
         <h1>数据采集</h1>
         <span
           className={styles.status}
-          data-warn={!!offline || !!state?.error}
+          data-warn={!!offline || !!state?.error || aligning}
           data-recording={recording}
         >
           {offline
             ? "连接中断"
             : pending
               ? "处理中"
-              : (state?.text ?? "正在连接")}
+              : aligning
+                ? "夹爪对位中"
+                : (state?.text ?? "正在连接")}
         </span>
         <button className={styles.action} {...control(cameraAction)}>
           {preview ? <VideoOff size={16} /> : <Video size={16} />}
@@ -265,6 +267,11 @@ export function CaptureWorkspace() {
                 <Link2 size={18} />
                 影子模式
               </h2>
+              {aligning && (
+                <small className={styles.alignment} role="status">
+                  请松开右爪
+                </small>
+              )}
               <span
                 className={styles.shadowLight}
                 data-state={shadowState}

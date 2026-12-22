@@ -85,6 +85,16 @@ function motionNotice(kind: DialogKind, shadow?: CollectorState["shadow"]) {
   const spring = shadow?.gripper_spring ? "右爪会主动回弹。" : "";
   if (kind === "return_home") {
     const release = "左爪会先卸力，双臂再按原路径回 HOME。";
+    if (managed && shadow.gripper_open_on_start) {
+      const opening = "双臂到位后，左爪原位使能并低速张到最大开度";
+      return shadow.state === "on"
+        ? "请松开右爪，留出左爪张开空间。暂停跟随后，" +
+            release +
+            opening +
+            "，左右夹爪对位后恢复跟随。" +
+            spring
+        : "请留出左爪张开空间。" + release + opening + "，随后卸力。";
+    }
     if (shadow?.state !== "on")
       return managed ? release : "双臂将按原路径回 HOME。";
     if (!managed && shadow.gripper_mode !== "follow")
@@ -92,21 +102,17 @@ function motionNotice(kind: DialogKind, shadow?: CollectorState["shadow"]) {
     if (!managed)
       return "回位时双臂和夹爪暂停跟随，核验通过后自动恢复。" + spring;
     return (
-      (shadow.gripper_open_on_start
-        ? "请松开右爪，留出左爪张开空间。"
-        : "请松开右爪。") +
-      "暂停跟随后，" +
+      "请松开右爪。暂停跟随后，" +
       release +
-      (shadow.gripper_open_on_start
-        ? "到位后重新接管左爪，自动张到最大开度并恢复跟随。"
-        : "到位后重新使能并恢复跟随。") +
+      "到位后重新使能并恢复跟随。" +
       spring
     );
   }
   if (shadow?.gripper_mode !== "follow") return;
   if (kind === "shadow_on" && shadow.gripper_open_on_start)
     return (
-      "左爪会先原位使能。请松开右爪，左爪将自动张到最大开度后再跟随。" + spring
+      "请留出左爪张开空间。左爪将原位使能并低速张到最大开度。请松开右爪，左右夹爪对位后才开始跟随。" +
+      spring
     );
   if (kind === "shadow_on")
     return (managed ? "左爪将使能并跟随右爪。" : "左爪将跟随右爪。") + spring;

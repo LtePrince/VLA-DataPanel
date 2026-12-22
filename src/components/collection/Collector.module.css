@@ -255,6 +255,11 @@
 .section .action {
   margin-top: 13px;
 }
+.alignment {
+  margin-left: auto;
+  color: #ffc790;
+  font-size: 12px;
+}
 .grip:not([hidden]) {
   display: flex;
   align-items: center;

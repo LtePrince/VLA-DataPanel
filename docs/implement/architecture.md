@@ -56,9 +56,11 @@
 
 采集状态中的 `shadow.gripper_mode` 可为 `off`、`observe`、`follow` 或 `invalid`。信号灯展示配置，不能据此判断夹爪实际运动状态。影子启停确认框按 `follow` 配置提示使能、卸力与右爪回弹，不根据 `gripper_configured` 推测跟随方式。
 
-两种 `return_home` [确认框](../../src/components/collection/CollectorDialog.tsx) 均以 `shadow.gripper_managed=true` 为准提示先给左爪卸力，再让双臂按原路径回位。页面无需读取夹爪反馈或检查开度、负载和卸力状态。DataCenter 负责卸力和回位，前端只发送一次原有回位请求，不单独发送夹爪指令。
+两种 `return_home` [确认框](../../src/components/collection/CollectorDialog.tsx) 均以 `shadow.gripper_managed=true` 为准提示先给左爪卸力，再让双臂按原路径回位。同时启用 `shadow.gripper_open_on_start` 时，两种确认框都说明双臂到达 HOME 后才让左爪原位使能、低速全开。独立回位接着卸力，影子回位接着等待夹爪对位并恢复跟随。DataCenter 负责执行与核验，前端只发送一次原有回位请求，不单独发送夹爪指令。
 
-[采集状态校验](../../src/lib/collector.ts) 允许缺省 `shadow.gripper_open_on_start`，提供时只接受布尔值。启用自动张爪时，`shadow_on` 提醒启动后张爪。仅在 `shadow.state=on` 的托管回位确认框中，提示双臂到位后重新接管左爪并自动张开，按 `gripper_spring` 提示右爪回弹。启用自动张爪时，`canStopShadowStartup` 允许在 `shadow.state=starting` 阶段确认提交 `shadow_off`。操作请求不包含夹爪配置。
+[采集状态校验](../../src/lib/collector.ts) 允许缺省 `shadow.gripper_open_on_start`，提供时只接受布尔值。开启影子模式和恢复跟随的确认框按该字段提示自动张爪与夹爪对位，按 `gripper_spring` 提示右爪回弹。操作请求不包含夹爪配置。
+
+启用自动张爪时，`canStopShadowStartup` 允许在 `shadow.state=starting` 阶段确认提交 `shadow_off`。此时 `shadow.follower_grip.phase=opening` 会触发临时对位提示。即使左爪开度已达上限，前端仍须等待 DataCenter 返回 `shadow.state=on`，才按既有双锁、机械臂与预览状态判断能否开始采集。
 
 `readCollectorState` 从状态轮询和动作响应中读取可选的 `shadow.follower_grip`，包括 `width_mm`、`load`、`torque_limit` 和 `phase`。仅展示 `starting` 和 `on` 期间的有效反馈。缺省、空值、数值异常或未知阶段时清空本行，继续校验其余状态，避免单项读数异常阻断停止操作。页面不额外请求设备。
 

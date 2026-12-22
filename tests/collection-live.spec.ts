@@ -99,6 +99,9 @@ function feedback(side: ArmSide) {
 
 function snapshot(): CollectorState {
   const shadow = shadowState === "on";
+  const ownsArms =
+    shadow ||
+    (shadowState === "starting" && gripper.follower_grip?.phase === "opening");
   return {
     session: recording ? "session-ui" : null,
     sdk_auto_motion_mode: autoMode,
@@ -128,11 +131,11 @@ function snapshot(): CollectorState {
     },
     control: {
       left: {
-        held: shadow || occupied,
-        pid: occupied ? 316 : shadow ? 112 : null,
-        owned: shadow && !occupied,
+        held: ownsArms || occupied,
+        pid: occupied ? 316 : ownsArms ? 112 : null,
+        owned: ownsArms && !occupied,
       },
-      right: { held: shadow, pid: shadow ? 123 : null, owned: shadow },
+      right: { held: ownsArms, pid: ownsArms ? 123 : null, owned: ownsArms },
     },
   };
 }
@@ -478,7 +481,7 @@ test("自动张爪配置可省略，提供时仅接受布尔值", () => {
   }
 });
 
-test("托管左爪回 HOME 前先卸力，仅跟随中到位后才重新接管并自动张开", async ({
+test("托管自动张爪等双臂回 HOME 后再张开，独立回位卸力，影子对位后恢复", async ({
   page,
 }) => {
   gripper = {
@@ -489,21 +492,22 @@ test("托管左爪回 HOME 前先卸力，仅跟随中到位后才重新接管�
   };
   await openCollection(page, 375);
   const dialog = page.getByRole("dialog");
-  const opening = "请松开右爪，左爪将自动张到最大开度";
+  const opening = "请松开右爪，左右夹爪对位后才开始跟随";
   const release = "左爪会先卸力，双臂再按原路径回 HOME";
   const prepare = /放下物体.*清空双臂回程路径.*系统不会自动避障.*立即急停/;
+  const afterHome =
+    /留出左爪张开空间.*左爪会先卸力.*按原路径回 HOME.*双臂到位后.*左爪原位使能并低速张到最大开度/;
   await button(page, "回 HOME").click();
   await expect(button(page, "确认回 HOME")).toBeEnabled();
   await expect(dialog).toContainText(prepare);
-  await expect(dialog).toContainText(release);
-  await expect(dialog).not.toContainText(
-    /跟随|回弹|抬升|张开|最大开度|预检|已卸力/,
-  );
+  await expect(dialog).toContainText(afterHome);
+  await expect(dialog).toContainText("张到最大开度，随后卸力");
+  await expect(dialog).not.toContainText(/跟随|回弹|抬升|右爪|预检|已卸力/);
   await page.keyboard.press("Escape");
   await button(page, "开始影子模式").click();
   await expect(dialog).toContainText(opening);
   await expect(dialog).toContainText(
-    /夹爪空载.*急停.*原位使能.*右爪会主动回弹/,
+    /夹爪空载.*急停.*留出左爪张开空间.*原位使能并低速张到最大开度.*左右夹爪对位后才开始跟随.*右爪会主动回弹/,
   );
   await expect(button(page, "确认开启")).toBeEnabled();
   gripper.gripper_open_on_start = false;
@@ -513,7 +517,7 @@ test("托管左爪回 HOME 前先卸力，仅跟随中到位后才重新接管�
   await button(page, "回 HOME").click();
   await expect(button(page, "确认回 HOME")).toBeEnabled();
   await expect(dialog).toContainText(release);
-  await expect(dialog).not.toContainText(/跟随|张开/);
+  await expect(dialog).not.toContainText(/跟随|张开|最大开度/);
   await page.keyboard.press("Escape");
   gripper.gripper_open_on_start = true;
   shadowState = "on";
@@ -521,10 +525,10 @@ test("托管左爪回 HOME 前先卸力，仅跟随中到位后才重新接管�
   await button(page, "回 HOME").click();
   await expect(button(page, "确认回 HOME")).toBeEnabled();
   await expect(dialog).toContainText(prepare);
-  await expect(dialog).toContainText(release);
+  await expect(dialog).toContainText(afterHome);
   await expect(dialog).not.toContainText(/抬升|预检|请确认左爪已卸力/);
   await expect(dialog).toContainText(
-    /暂停跟随.*左爪会先卸力.*按原路径回 HOME.*到位后重新接管左爪.*自动张到最大开度并恢复跟随.*右爪会主动回弹/,
+    /暂停跟随.*左爪会先卸力.*按原路径回 HOME.*双臂到位后.*最大开度.*左右夹爪对位后恢复跟随.*右爪会主动回弹/,
   );
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
     true,
@@ -598,6 +602,8 @@ test("左爪开度、负载和限矩在窄屏单行显示，悬停查看阶段",
   await expect(row).toHaveAccessibleName("左爪 · 张开中");
   await expect(row).toContainText("左爪 174.0 mm");
   await expect(row).toContainText("负载 0 / 200");
+  await expect(page.getByText("夹爪对位中")).toBeVisible();
+  await expect(button(page, "开始采集")).toBeDisabled();
   shadowState = "on";
   for (const [phase, name] of [
     ["following", "跟随中"],
@@ -613,6 +619,9 @@ test("左爪开度、负载和限矩在窄屏单行显示，悬停查看阶段",
     await expect(row).toHaveAccessibleName("左爪 · " + name);
   }
   await expect(row).toContainText("负载 181 / 200");
+  await expect(page.getByText(/夹爪对位中|请松开右爪/)).toHaveCount(0);
+  await expect(shadowLight(page, "跟随中")).toBeVisible();
+  await expect(button(page, "开始采集")).toBeEnabled();
   expect(
     await row.evaluate(
       (el) => el.scrollWidth <= el.clientWidth && el.clientHeight < 30,
@@ -636,7 +645,7 @@ test("左爪开度、负载和限矩在窄屏单行显示，悬停查看阶段",
   expect(writes).toEqual([]);
 });
 
-test("自动张爪启动时允许确认停止，仍禁止采集和回位", async ({ page }) => {
+test("夹爪对位期间保持启动中，可停止且不能采集或回位", async ({ page }) => {
   shadowState = "starting";
   gripper = {
     gripper_mode: "follow",
@@ -647,11 +656,31 @@ test("自动张爪启动时允许确认停止，仍禁止采集和回位", async
   };
   await openCollection(page, 375);
   await expect(shadowLight(page, "启动中")).toBeVisible();
+  await expect(page.getByText("夹爪对位中")).toHaveCount(0);
+  await expect(button(page, "停止影子模式")).toBeEnabled();
+  gripper.follower_grip = {
+    phase: "opening",
+    width_mm: 174,
+    load: 0,
+    torque_limit: 200,
+  };
+  await expect(page.getByText("夹爪对位中")).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "请松开右爪" }),
+  ).toBeVisible();
+  await expect(shadowLight(page, "启动中")).toHaveAttribute(
+    "data-state",
+    "starting",
+  );
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(375);
   await expect(button(page, "停止影子模式")).toBeEnabled();
   await expect(button(page, "回 HOME")).toBeDisabled();
   await expect(button(page, "开始采集")).toBeDisabled();
   await confirmAction(page, "停止影子模式", "确认停止");
   await expect(shadowLight(page, "未开启")).toBeVisible();
+  await expect(page.getByText(/夹爪对位中|请松开右爪/)).toHaveCount(0);
   expect(writes).toEqual([
     {
       path: "/api/collection/actions/shadow_off",
