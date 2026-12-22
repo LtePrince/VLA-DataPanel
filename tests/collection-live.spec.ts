@@ -440,7 +440,8 @@ test("跟随配置仅在对应动作确认时提示使能、卸力和回弹", as
   const dialog = page.getByRole("dialog");
   await button(page, "回 HOME").click();
   await expect(dialog).toContainText("系统不会自动避障");
-  await expect(dialog).not.toContainText(/卸力|回弹|使能/);
+  await expect(dialog).toContainText(/左爪会先卸力.*双臂再按原路径回 HOME/);
+  await expect(dialog).not.toContainText(/回弹|使能|抬升/);
   await page.keyboard.press("Escape");
   await button(page, "开始影子模式").click();
   await expect(dialog).toContainText("夹爪空载");
@@ -451,8 +452,9 @@ test("跟随配置仅在对应动作确认时提示使能、卸力和回弹", as
   await expect(shadowLight(page, "跟随中")).toBeVisible();
   await button(page, "回 HOME").click();
   await expect(dialog).toContainText(
-    /放下物体并松开右爪.*暂停跟随.*左爪卸力.*重新使能并恢复跟随/,
+    /放下物体.*松开右爪.*暂停跟随.*左爪会先卸力.*按原路径回 HOME.*到位后重新使能并恢复跟随/,
   );
+  await expect(dialog).not.toContainText("最大开度");
   await expect(dialog).toContainText("右爪会主动回弹");
   await page.keyboard.press("Escape");
   await button(page, "停止影子模式").click();
@@ -476,7 +478,7 @@ test("自动张爪配置可省略，提供时仅接受布尔值", () => {
   }
 });
 
-test("自动张爪在独立和跟随中回 HOME 时均先复位，仅跟随中提示恢复", async ({
+test("托管左爪回 HOME 前先卸力，仅跟随中到位后才重新接管并自动张开", async ({
   page,
 }) => {
   gripper = {
@@ -488,14 +490,15 @@ test("自动张爪在独立和跟随中回 HOME 时均先复位，仅跟随中�
   await openCollection(page, 375);
   const dialog = page.getByRole("dialog");
   const opening = "请松开右爪，左爪将自动张到最大开度";
-  const reset = /左爪将低速张到最大开度.*确认到位并卸力后.*双臂再回 HOME/;
-  const prepare =
-    /系统不会自动避障.*夹爪空载.*急停.*放下物体.*松开右爪.*清空左爪张开空间/;
+  const release = "左爪会先卸力，双臂再按原路径回 HOME";
+  const prepare = /放下物体.*清空双臂回程路径.*系统不会自动避障.*立即急停/;
   await button(page, "回 HOME").click();
   await expect(button(page, "确认回 HOME")).toBeEnabled();
   await expect(dialog).toContainText(prepare);
-  await expect(dialog).toContainText(reset);
-  await expect(dialog).not.toContainText(/暂停跟随|恢复跟随|回弹/);
+  await expect(dialog).toContainText(release);
+  await expect(dialog).not.toContainText(
+    /跟随|回弹|抬升|张开|最大开度|预检|已卸力/,
+  );
   await page.keyboard.press("Escape");
   await button(page, "开始影子模式").click();
   await expect(dialog).toContainText(opening);
@@ -507,15 +510,21 @@ test("自动张爪在独立和跟随中回 HOME 时均先复位，仅跟随中�
   await expect(dialog).toContainText("左爪将使能并跟随右爪");
   await expect(dialog).not.toContainText(opening);
   await page.keyboard.press("Escape");
+  await button(page, "回 HOME").click();
+  await expect(button(page, "确认回 HOME")).toBeEnabled();
+  await expect(dialog).toContainText(release);
+  await expect(dialog).not.toContainText(/跟随|张开/);
+  await page.keyboard.press("Escape");
   gripper.gripper_open_on_start = true;
   shadowState = "on";
   await expect(shadowLight(page, "跟随中")).toBeVisible();
   await button(page, "回 HOME").click();
   await expect(button(page, "确认回 HOME")).toBeEnabled();
   await expect(dialog).toContainText(prepare);
-  await expect(dialog).toContainText(reset);
+  await expect(dialog).toContainText(release);
+  await expect(dialog).not.toContainText(/抬升|预检|请确认左爪已卸力/);
   await expect(dialog).toContainText(
-    /暂停跟随.*低速张到最大开度.*双臂再回 HOME.*核验通过后重新使能并恢复跟随.*右爪会主动回弹/,
+    /暂停跟随.*左爪会先卸力.*按原路径回 HOME.*到位后重新接管左爪.*自动张到最大开度并恢复跟随.*右爪会主动回弹/,
   );
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
     true,
@@ -523,13 +532,34 @@ test("自动张爪在独立和跟随中回 HOME 时均先复位，仅跟随中�
   await page.keyboard.press("Escape");
   await button(page, "停止影子模式").click();
   await expect(dialog).not.toContainText(opening);
-  await expect(dialog).not.toContainText(reset);
+  await expect(dialog).not.toContainText("最大开度");
   await expect(dialog).toContainText("右爪可能保持回弹力");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("main")).not.toContainText(
-    /最大开度|清空左爪张开空间/,
+    /最大开度|左爪会先卸力|清空双臂回程路径/,
   );
   expect(writes).toEqual([]);
+});
+
+test("独立回 HOME 只按托管标志提示卸力，仍只提交一次回位请求", async ({
+  page,
+}) => {
+  gripper = { gripper_managed: true };
+  await openCollection(page);
+  await button(page, "回 HOME").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("左爪会先卸力");
+  gripper = { gripper_mode: "follow", gripper_managed: false };
+  await expect(dialog).toContainText("双臂将按原路径回 HOME");
+  await expect(dialog).not.toContainText("卸力");
+  await page.keyboard.press("Escape");
+  await confirmAction(page, "回 HOME", "确认回 HOME");
+  expect(writes).toEqual([
+    {
+      path: "/api/collection/actions/return_home",
+      body: { session: null, confirmed: true, revision },
+    },
+  ]);
 });
 
 test("左爪读数缺失或异常时保留其他状态校验", () => {

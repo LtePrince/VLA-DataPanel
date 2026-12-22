@@ -75,37 +75,38 @@ const prompts = {
   return_home: [
     "回 HOME",
     "确认回 HOME",
-    "双臂将一起回 HOME，接近目标时会跳过途经点。系统不会自动避障，请确认夹爪空载、双臂路径已清空，并可立即急停。",
+    "请先放下物体，清空双臂回程路径。系统不会自动避障，请确保可立即急停。接近目标时跳过途经点。",
   ],
 } as const;
 export type DialogKind = keyof typeof prompts | "edit";
 
 function motionNotice(kind: DialogKind, shadow?: CollectorState["shadow"]) {
-  const resuming = kind === "return_home" && shadow?.state === "on";
-  if (shadow?.gripper_mode !== "follow")
-    return resuming ? "回位时暂停跟随，核验通过后自动恢复。" : undefined;
-  const managed = shadow.gripper_managed;
-  const spring = shadow.gripper_spring ? "右爪会主动回弹。" : "";
-  if (shadow.gripper_open_on_start) {
-    if (kind === "return_home" && managed)
-      return (
-        "请先放下物体，松开右爪，清空左爪张开空间。" +
-        (resuming ? "暂停跟随后，" : "") +
-        "左爪将低速张到最大开度，确认到位并卸力后，双臂再回 HOME。" +
-        (resuming ? "回位核验通过后重新使能并恢复跟随。" + spring : "")
-      );
-    if (kind === "shadow_on")
-      return (
-        "左爪会先原位使能。请松开右爪，左爪将自动张到最大开度后再跟随。" +
-        spring
-      );
-  }
-  if (resuming)
+  const managed = shadow?.gripper_managed;
+  const spring = shadow?.gripper_spring ? "右爪会主动回弹。" : "";
+  if (kind === "return_home") {
+    const release = "左爪会先卸力，双臂再按原路径回 HOME。";
+    if (shadow?.state !== "on")
+      return managed ? release : "双臂将按原路径回 HOME。";
+    if (!managed && shadow.gripper_mode !== "follow")
+      return "回位时暂停跟随，核验通过后自动恢复。";
+    if (!managed)
+      return "回位时双臂和夹爪暂停跟随，核验通过后自动恢复。" + spring;
     return (
-      (managed
-        ? "请先放下物体并松开右爪。回位时暂停跟随，左爪卸力，核验通过后重新使能并恢复跟随。"
-        : "请先放下物体。回位时双臂和夹爪暂停跟随，核验通过后自动恢复。") +
+      (shadow.gripper_open_on_start
+        ? "请松开右爪，留出左爪张开空间。"
+        : "请松开右爪。") +
+      "暂停跟随后，" +
+      release +
+      (shadow.gripper_open_on_start
+        ? "到位后重新接管左爪，自动张到最大开度并恢复跟随。"
+        : "到位后重新使能并恢复跟随。") +
       spring
+    );
+  }
+  if (shadow?.gripper_mode !== "follow") return;
+  if (kind === "shadow_on" && shadow.gripper_open_on_start)
+    return (
+      "左爪会先原位使能。请松开右爪，左爪将自动张到最大开度后再跟随。" + spring
     );
   if (kind === "shadow_on")
     return (managed ? "左爪将使能并跟随右爪。" : "左爪将跟随右爪。") + spring;
