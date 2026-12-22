@@ -176,11 +176,6 @@ export function CaptureWorkspace() {
         </p>
       )}
       <div className={styles.workspace}>
-        <CameraGrid
-          live={live}
-          preview={state?.preview}
-          recording={recording}
-        />
         <section aria-label="采集控制" className={`panel ${styles.console}`}>
           <section>
             <h2 className="panel-heading">
@@ -274,6 +269,11 @@ export function CaptureWorkspace() {
             )}
           </section>
         </section>
+        <CameraGrid
+          live={live}
+          preview={state?.preview}
+          recording={recording}
+        />
       </div>
       {!live && <DemoBatches />}
       {dialog && (
