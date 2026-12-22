@@ -17,7 +17,7 @@ npm run dev
 
 首页默认显示「左臂（从臂）」，可切换至「右臂（主臂）」。拖动或缩放三维视图可以从不同角度观察机械臂，不会控制真机。右侧显示位置姿态、关节角度和运动状态。长度和角度单位可在设置页切换。浏览器不支持 WebGL 2 或模型加载失败时，仍可查看数字读数。
 
-未配置上游时显示「演示模式」，展开下方的「驱动与关节详情」可查看样例。接入实时反馈后，详情默认展开。
+「关节与电机详情」在演示模式下默认折叠，接入实时反馈后默认展开。选「机械臂状态」可对照七轴读数、温度、电流和保护状态。在「电机状态」点击「刷新」，读取当前臂的关节限制、碰撞等级和末端参数。最后更新时间来自设备应答，左右臂分别保存。未读取的值显示「—」。
 
 在连接机械臂的主机上启动 [VLA-DataCenter](https://github.com/LtePrince/VLA-DataCenter)。在同一台主机上设置 `.env.local` 中的 `DATACENTER_BACKEND_URL=http://127.0.0.1:8000` 并重启 Next.js。使用生产构建时也可以直接运行以下命令。
 
@@ -49,6 +49,6 @@ npx playwright install chromium --only-shell
 npm test
 ```
 
-`npm test` 会先构建生产版本，再通过 Playwright 验证六页导航、模拟采集、质检、版本切换、设置和查询路由。同时验证三维视图布局、模拟关节与位姿反馈、切臂、断线恢复和后台暂停。测试使用本机 3210 至 3214 端口的临时服务，不需要 2080 或 UMI 环境。也可用 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 指定已有的 Chrome 可执行文件。
+`npm test` 会先构建生产版本，再通过 Playwright 验证六页导航、模拟采集、质检、版本切换、设置和查询路由。同时验证三维视图布局、模拟关节与位姿反馈、电机参数手动刷新、切臂、断线恢复和后台暂停。测试使用本机 3210 至 3214 端口的临时服务，不需要 2080 或 UMI 环境。也可用 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 指定已有的 Chrome 可执行文件。
 
 工程分层参考 [3D-VisualPanel](https://github.com/LtePrince/3D-VisualPanel/tree/bf982c38fdbae54788baaab69c3a12a7e02d477a)，业务依据见[功能文档](docs/design/features.md)。

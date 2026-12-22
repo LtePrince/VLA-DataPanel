@@ -103,7 +103,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
             <div className={styles.info} popover="auto" id="source-info">
               {live
-                ? "仅查看所选机械臂的反馈，不申请控制权或发送运动指令。"
+                ? "自动监听关节反馈，手动刷新时查询电机参数。不申请控制权或发送运动指令。"
                 : "当前使用本地样例，未连接真实设备，也不会向机械臂发送指令。"}
             </div>
             <Clock />

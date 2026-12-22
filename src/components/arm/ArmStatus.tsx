@@ -62,7 +62,7 @@ function ArmHeader({
 }
 
 export function ArmStatus() {
-  const { live, side, select, feedback, error } = useArmFeedback();
+  const { live, side, select, feedback, error, refresh } = useArmFeedback();
   const sample = live ? undefined : samples[side === "left" ? 0 : 1];
   const readings = sample ? sampleReadings(sample) : feedback;
   const healthy =
@@ -83,22 +83,22 @@ export function ArmStatus() {
       />
       <section id="arm-readings" aria-label={sides[side] + "状态"}>
         {readings ? (
-          <>
-            <div className={styles.workspace}>
-              <ArmScene key={side} joints={readings.joints} />
-              <ArmReadings readings={readings} sample={sample} />
-            </div>
-            <JointDetails
-              joints={readings.joints}
-              side={sample?.side ?? sides[side]}
-              live={live}
-            />
-          </>
+          <div className={styles.workspace}>
+            <ArmScene key={side} joints={readings.joints} />
+            <ArmReadings readings={readings} sample={sample} />
+          </div>
         ) : (
           <p className={`panel ${styles.message}`} role="status">
             {error ? `${error}，正在重试…` : "正在读取关节反馈…"}
           </p>
         )}
+        <JointDetails
+          joints={readings?.joints}
+          side={side}
+          label={sample?.side ?? sides[side]}
+          timestamp={feedback?.timestamp}
+          onRefresh={refresh}
+        />
       </section>
     </>
   );

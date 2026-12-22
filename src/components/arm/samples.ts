@@ -1,3 +1,4 @@
+import type { MotorParameters } from "./useMotorParameters";
 import type { ArmFeedback } from "./useArmFeedback";
 
 // 本地样例。协作锁归属与控制器反馈来自不同来源，互不推导。
@@ -62,6 +63,19 @@ export function sampleReadings(arm: ArmSample): Readings {
       velocity_rad_s: (arm.joints.速度[i] * Math.PI) / 180,
       torque_nm: arm.joints.力矩[i],
       enabled: arm.enabled[i],
+      bus_voltage_v: [23.9, 23.8, 23.8, 23.7, 23.6, 23.8, 23.6][i],
+      driver_temp_c: [43, 44, 41, 42, 41, 40, 37][i],
+      motor_temp_c: [35, 38, 35, 35, 35, 34, 34][i],
+      motor_current_ma: [276, -1902, -38, -211, -63, -83, -192][i],
+      flags: {
+        voltage_low: false,
+        motor_overheat: false,
+        overcurrent: false,
+        driver_overheat: false,
+        collision: false,
+        driver_error: false,
+        stall: false,
+      },
     })),
     position_m: arm.positions.map((mm) => mm / 1000),
     orientation_rad: arm.rotations.map((deg) => (deg * Math.PI) / 180),
@@ -79,3 +93,21 @@ export function sampleReadings(arm: ArmSample): Readings {
 export function asLength(value: number, metres: boolean) {
   return metres ? (value / 1000).toFixed(4) : value.toFixed(1);
 }
+
+// 电机参数样例仅用于未接入 DataCenter 的演示模式。
+export const sampleParameters: MotorParameters = {
+  joints: [155, 100, 158, 123, 158, 55, 90].map((max, i) => ({
+    index: i + 1,
+    max_angle_deg: max,
+    min_angle_deg: [-155, -100, -158, -58, -158, -42, -90][i],
+    max_velocity_rad_s: i < 4 ? 3.14 : 3.92,
+    max_acceleration_rad_s2: 5,
+    collision_level: 1,
+  })),
+  flange: {
+    linear_velocity_m_s: 1,
+    angular_velocity_rad_s: 0.6,
+    linear_acceleration_m_s2: 1.5,
+    angular_acceleration_rad_s2: 4,
+  },
+};

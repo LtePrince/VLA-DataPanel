@@ -1,6 +1,16 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useReducer, useState } from "react";
 import { armApi, type ArmSide } from "@/lib/api/routes";
 import { LiveArmContext } from "./LiveArmContext";
+
+export type MotorFlags = {
+  voltage_low: boolean;
+  motor_overheat: boolean;
+  overcurrent: boolean;
+  driver_overheat: boolean;
+  collision: boolean;
+  driver_error: boolean;
+  stall: boolean;
+};
 
 export type Joint = {
   index: number;
@@ -8,6 +18,12 @@ export type Joint = {
   velocity_rad_s: number | null;
   torque_nm: number | null;
   enabled: boolean | null;
+  bus_voltage_v?: number | null;
+  driver_temp_c?: number | null;
+  motor_temp_c?: number | null;
+  bus_current_ma?: number | null;
+  motor_current_ma?: number | null;
+  flags?: MotorFlags | null;
 };
 
 export type ArmFeedback = {
@@ -91,6 +107,8 @@ export function useArmFeedback() {
   const live = useContext(LiveArmContext);
   const [reading, setReading] = useState<Reading>({ side: "left" });
   const { side } = reading;
+  // 手动刷新沿用同一条轮询链。清除未完成的旧请求和计时器再立即读取。
+  const [revision, refresh] = useReducer((n: number) => n + 1, 0);
 
   useEffect(() => {
     if (!live) return;
@@ -129,10 +147,10 @@ export function useArmFeedback() {
       document.removeEventListener("visibilitychange", update);
       stop();
     };
-  }, [live, side]);
+  }, [live, side, revision]);
 
   function select(next: ArmSide) {
     if (side !== next) setReading({ side: next });
   }
-  return { live, ...reading, select };
+  return { live, ...reading, select, refresh };
 }

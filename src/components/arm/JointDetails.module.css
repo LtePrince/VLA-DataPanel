@@ -1,0 +1,227 @@
+.detail {
+  --inner: var(--pad);
+  margin-top: 16px;
+  padding: 0 var(--inner);
+  overflow: hidden;
+}
+.detail[open] {
+  padding-bottom: 14px;
+}
+.detail summary,
+.bar,
+.update,
+.update button,
+.note,
+.limits div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.detail summary {
+  list-style: none;
+  justify-content: space-between;
+  cursor: pointer;
+  padding: 18px 0;
+  font-weight: 500;
+  font-size: 16px;
+}
+.detail summary::-webkit-details-marker {
+  display: none;
+}
+.detail summary:hover {
+  color: var(--accent);
+}
+.detail summary svg {
+  transition: transform 0.16s;
+}
+.detail[open] summary svg {
+  transform: rotate(180deg);
+}
+.bar {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+.bar [role="tablist"] {
+  display: flex;
+  gap: 28px;
+}
+.bar [role="tab"] {
+  padding: 6px 2px 12px;
+  color: var(--secondary);
+  border-bottom: 2px solid transparent;
+}
+.bar [role="tab"]:hover,
+.bar [role="tab"][aria-selected="true"] {
+  color: var(--accent);
+}
+.bar [role="tab"][aria-selected="true"] {
+  border-color: currentColor;
+}
+.update,
+.source {
+  font-size: 12px;
+  color: var(--secondary);
+  padding-bottom: 7px;
+}
+.update {
+  font-variant-numeric: tabular-nums;
+  gap: 16px;
+}
+.update button {
+  gap: 6px;
+  padding: 4px;
+  color: #cbdbf0;
+}
+.update button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.update button:enabled:hover {
+  color: var(--accent);
+}
+.update button:active svg {
+  transform: rotate(90deg);
+}
+.note,
+.source {
+  color: #e7bd85;
+}
+.note {
+  margin: 13px 0;
+  font-size: 13px;
+}
+.scroller {
+  overflow-x: auto;
+  scrollbar-color: #385171 transparent;
+  scrollbar-width: thin;
+}
+.scroller:focus-visible {
+  outline-offset: -2px;
+}
+.scroller table {
+  width: 100%;
+  table-layout: fixed;
+  min-width: 710px;
+  text-align: right;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.scroller th,
+.scroller td {
+  padding: 9px 8px;
+  border-bottom: 1px solid #98beec17;
+  font-weight: 400;
+}
+.scroller th {
+  color: var(--secondary);
+  font-size: 13px;
+}
+.scroller th:first-child {
+  width: 174px;
+  position: sticky;
+  left: 0;
+  text-align: left;
+  background: #0e182a;
+  z-index: 1;
+}
+.scroller td,
+.scroller th:not(:first-child),
+.limits dd {
+  font: 14px var(--mono);
+}
+.scroller tr:last-child td,
+.scroller tr:last-child th {
+  border-bottom: none;
+}
+.scroller .columns th,
+.detail h3 {
+  padding-block: 13px;
+  background: #17253b;
+  color: var(--text);
+  font-weight: 500;
+}
+.scroller .columns th:first-child,
+.detail h3 {
+  border-radius: 7px 0 0 7px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.scroller .columns th:last-child {
+  border-radius: 0 7px 7px 0;
+}
+.scroller tbody + tbody .columns th {
+  border-top: 10px solid #0e182a;
+}
+.scroller small,
+.limits small {
+  font-size: 12px;
+  color: var(--secondary);
+}
+.scroller tbody tr:not(.columns):hover > * {
+  background: #182940;
+}
+.alarm {
+  color: #ff9b8e;
+}
+.detail h3 {
+  margin: 12px 0 0;
+  padding-inline: 8px;
+  border-radius: 7px;
+}
+.limits {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 8%;
+}
+.limits div {
+  justify-content: space-between;
+  padding: 14px 8px;
+}
+.limits dt {
+  color: var(--secondary);
+  font-size: 13px;
+}
+@media (max-width: 670px) {
+  .detail {
+    --inner: 12px;
+  }
+  .detail summary {
+    padding: 14px 0;
+  }
+  .bar {
+    gap: 5px;
+  }
+  .bar [role="tablist"] {
+    gap: 18px;
+  }
+  .update {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .scroller table {
+    min-width: 660px;
+  }
+  .scroller th:first-child {
+    width: 142px;
+    box-shadow: 1px 0 var(--border);
+  }
+  .scroller th,
+  .scroller td {
+    padding: 9px 5px;
+  }
+  .scroller td,
+  .scroller th:not(:first-child) {
+    font-size: 13px;
+  }
+  .scroller small {
+    font-size: 11px;
+  }
+  .limits {
+    grid-template-columns: 1fr;
+  }
+  .limits div {
+    padding: 9px 5px;
+  }
+}

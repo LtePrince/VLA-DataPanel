@@ -26,6 +26,12 @@
 
 配置后仅在首页可见时串行轮询当前侧。成功后间隔 250 ms，失败后间隔 1 秒自动重试。浏览器超时 2 秒。切换、隐藏和卸载时清除计时器并取消请求，返回前台立即重读。检查响应侧别、关节序号和七轴角度完整性。关节位置和速度单位为 rad 和 rad/s，表格按显示偏好转换，力矩估算值按 N·m 显示。可空字段保持未知。星空图使用本地静态文件 [galaxy.webp](../../public/galaxy.webp)，由 AppShell 根据显示偏好加载。
 
+### 关节与电机详情
+
+「机械臂状态」复用七轴快照中的 `joints`。每轴的 `bus_voltage_v` 表示总线电压，`driver_temp_c` 和 `motor_temp_c` 表示驱动与电机温度。总线电流 `bus_current_ma` 和有符号的电机电流 `motor_current_ma` 独立显示，单位均为 mA。`flags` 记录各项故障和保护状态。缺失的读数或标志均保留未知，不能按零值或未触发处理。
+
+「电机状态」由 [useMotorParameters](../../src/components/arm/useMotorParameters.ts) 独立维护。只有点击「刷新」才向同源路由发送空 POST，由 DataCenter 发送固定的 CAN 参数查询帧。响应需通过侧别、通道、时间戳和七轴顺序校验，读数缺失时显示「—」。最后更新时间取该臂本轮最后有效应答的 Unix 秒，按本地或 UTC 偏好显示。页面内按臂保留快照，切臂期间的迟到响应只更新原臂。失败不覆盖上次成功的快照。演示模式仅加载本地样例。
+
 ### 模型与位姿
 
 - **关节模型** 取自 UMI 的 `stellar_description/stellar_2.urdf` 单臂七轴链，以基座为坐标原点。2080 上的 `base_link.STL` 和 `Link1.STL` 至 `Link7.STL` 经 UMI 的 `MESHES.sha256` 核对后简化，连同关节原点和父子层级导出为 [nero.glb](../../public/nero.glb)。模型不包含夹爪或现场安装偏置，未做整机标定，不用于碰撞判断。
@@ -36,20 +42,22 @@
 
 - 当前标签页的采集草稿存放于 sessionStorage 的 `vla.collection.draft.v1`。保存成功后写入 localStorage 的 `vla.demo.batches.v1` 并重置草稿。显示偏好使用 `vla.display.*`。切换页面或刷新后用 useSyncExternalStore 读取浏览器快照。
 - 设备状态演示字段参考 [DataCenter 协作锁](../../../VLA-DataCenter/src/vla_datacenter/drivers/arm/control.py) 和 [NERO 驱动](../../../VLA-DataCenter/src/vla_datacenter/drivers/arm/nero.py)。控制锁持有者与控制器反馈分别建模。浏览器不会执行 Python、获取锁或读取 CAN。
-- 机械臂只开放反馈读取。原有三个采集和管理查询保留供联调，页面不调用，配置地址不会自动开启采集。
+- 机械臂开放被动反馈和手动参数查询，不开放运动控制。原有三个采集和管理查询保留供联调，页面不调用，配置地址不会自动开启采集。
 
 ## 路由映射
 
 浏览器只访问本站。通过服务端环境变量为三个上游分别设置 HTTP(S) 源地址，包括协议、主机和端口。地址示例见 [.env.example](../../.env.example)。留空可以独立运行六个页面。
 
-| 本站 GET                   | 环境变量                 | Python 服务 GET           | 内容                                   |
+| 本站路径                   | 环境变量                 | Python 服务路径           | 内容                                   |
 | -------------------------- | ------------------------ | ------------------------- | -------------------------------------- |
 | `/api/arms/{side}/joints`  | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/joints` | 七轴反馈、法兰位姿、控制器状态和协作锁 |
 | `/api/v1/collector/state`  | `COLLECTOR_BACKEND_URL`  | `/api/state`              | 会话、当前条、夹爪、相机和影子模式     |
 | `/api/v1/manager/overview` | `MANAGER_BACKEND_URL`    | `/api/overview`           | 批次列表、商品计数、处理状态和存储空间 |
 | `/api/v1/manager/rec?id=…` | `MANAGER_BACKEND_URL`    | `/api/rec?id=…`           | 批次详情、标签、每条的判定和原因       |
 
-关节查询只允许 `left` 和 `right`。关节、状态和概览查询均不接受参数。详情只接受一个非空 `id`，从概览的 `recordings[].id` 取得。服务端重新编码该值，拒绝目录分隔符和 `..`。未开放控制、媒体、标注、上传和清理接口。
+上表均使用 GET。电机参数使用同源空请求 `POST /api/arms/{side}/parameters`，通过 `DATACENTER_BACKEND_URL` 原路径转发。必须带上同源 Origin，不能携带查询参数和请求体。浏览器等待上限为 2.5 秒，转发等待上限为 1.5 秒。同臂并发或 1 秒内重复查询时上游返回 429。
+
+关节和电机查询只允许 `left` 和 `right`。关节、状态和概览查询均不接受参数。详情只接受一个非空 `id`，从概览的 `recordings[].id` 取得。服务端重新编码该值，拒绝目录分隔符和 `..`。未开放控制、媒体、标注、上传和清理接口。
 
 **查询也可能影响旧服务。** 旧版 [采集状态接口](../../../umall-teleop-2080/amper/umall/code/software/deployment/adapters/stellar/teleop/collector.py#L3164) 会更新心跳，`seen=1` 还会延长监看。管理查询可能读取采集状态或更新切段缓存。所有演示页面均不查询后端，测试使用模拟服务。请勿用采集状态接口做周期性存活探测。
 
@@ -58,6 +66,6 @@
 - 只按代码内的映射访问上游。拒绝地址中的凭据、附加路径、查询和片段。浏览器不能指定目标服务地址。
 - 校验请求携带的 Origin 和跨站标记。上游请求不携带浏览器的 Cookie 或 Authorization，不跟随重定向。当前没有用户认证层，接入真实数据时应限制服务的访问范围。
 - 禁用缓存，取消请求时向上游传递取消信号。只转发 JSON 内容及 HTTP 状态码，不把上游 Cookie 发给浏览器。保留上游返回的业务错误，例如未知批次的 404。
-- 参数错误返回 400，跨源校验失败返回 403，已定义查询上的写方法返回 405。配置缺失或无效返回 503，上游不可达、重定向或不返回有效 JSON 时返回 502，超时返回 504。关节查询超时为 1.5 秒，采集与管理查询为 10 秒。
+- 参数错误返回 400，跨源校验失败返回 403，不支持的请求方法返回 405。配置缺失或无效返回 503，上游不可达、重定向或不返回有效 JSON 时返回 502，超时返回 504。关节查询超时为 1.5 秒，采集与管理查询为 10 秒。
 
 未来如需视频预览，单独设计支持 Range 和中断的媒体路由。旧 [采集服务的 POST 处理器](../../../umall-teleop-2080/amper/umall/code/software/deployment/adapters/stellar/teleop/collector.py#L3224) 按请求体的 `cmd` 分派动作。新增控制接口时应逐个定义命令、权限、参数和结果，处理 HTTP 成功但业务返回 `busy` 或 `error` 的情况。

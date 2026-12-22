@@ -64,8 +64,11 @@ for (const width of [1280, 375]) {
     ).toHaveCount(1);
     const leftTable = page.getByRole("table", { name: "左臂关节反馈" });
     await expect(leftTable).toBeHidden();
-    await page.getByText("驱动与关节详情").click();
-    await expect(leftTable.getByRole("row")).toHaveCount(8);
+    await page.getByText("关节与电机详情").click();
+    await expect(leftTable.getByRole("row")).toHaveCount(18);
+    await expect(
+      leftTable.getByRole("row", { name: /电机电流/ }).getByRole("cell"),
+    ).toHaveText(["276", "-1902", "-38", "-211", "-63", "-83", "-192"]);
     await expect(main).toContainText("can_nero_left");
     await expect(main).toContainText("VLA-DataCenter NERO");
     await expect(main).toContainText("8421");
@@ -90,6 +93,21 @@ for (const width of [1280, 375]) {
     ).toBeLessThanOrEqual(width);
     await left.click();
     await expect(leftTable).toContainText("32.46");
+    const motors = page.getByRole("tab", { name: "电机状态" });
+    await page.getByRole("tab", { name: "机械臂状态" }).press("ArrowRight");
+    await expect(motors).toHaveAttribute("aria-selected", "true");
+    await expect(leftTable).toBeHidden();
+    const limits = page.getByRole("table", { name: "关节限制" });
+    await expect(
+      limits.getByRole("row", { name: /最大角度/ }).getByRole("cell"),
+    ).toHaveText(["155.0", "100.0", "158.0", "123.0", "158.0", "55.0", "90.0"]);
+    await expect(main.getByRole("heading", { name: "末端参数" })).toBeVisible();
+    await expect(main.getByRole("button", { name: "刷新" })).toHaveCount(0);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    await motors.press("ArrowLeft");
+    await expect(leftTable).toBeVisible();
     await expect(page).toHaveURL("/");
     expect(requests).toEqual([]);
   });
@@ -185,7 +203,7 @@ test("显示设置保留到刷新后并能恢复默认值", async ({ page }) => 
   );
   await page.getByRole("link", { name: "机械臂状态" }).click();
   await expect(page.locator("time")).toContainText("UTC");
-  await page.getByText("驱动与关节详情").click();
+  await page.getByText("关节与电机详情").click();
   await expect(page.getByRole("table")).toContainText("0.567");
   await expect(page.getByRole("region", { name: "位置姿态" })).toContainText(
     "0.3268",

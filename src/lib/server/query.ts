@@ -4,6 +4,16 @@ import { armApi } from "@/lib/api/routes";
 const queries = {
   leftJoints: { env: "DATACENTER_BACKEND_URL", path: armApi.joints("left") },
   rightJoints: { env: "DATACENTER_BACKEND_URL", path: armApi.joints("right") },
+  leftParameters: {
+    env: "DATACENTER_BACKEND_URL",
+    path: armApi.parameters("left"),
+    method: "POST",
+  },
+  rightParameters: {
+    env: "DATACENTER_BACKEND_URL",
+    path: armApi.parameters("right"),
+    method: "POST",
+  },
   collectorState: { env: "COLLECTOR_BACKEND_URL", path: "/api/state" },
   managerOverview: { env: "MANAGER_BACKEND_URL", path: "/api/overview" },
   recording: { env: "MANAGER_BACKEND_URL", path: "/api/rec" },
@@ -36,11 +46,13 @@ function error(status: number, message: string) {
 }
 
 export function queryRoute(name: Query) {
-  const { env, path } = queries[name];
+  const query = queries[name];
+  const { env, path } = query;
+  const method = "method" in query ? query.method : "GET";
   return async function handle(request: Request) {
     // Next.js 默认也会让 HEAD 进入 GET。采集端每次收到查询都会更新页面心跳。
-    if (request.method !== "GET")
-      return new Response(null, { status: 405, headers: { Allow: "GET" } });
+    if (request.method !== method)
+      return new Response(null, { status: 405, headers: { Allow: method } });
     const incoming = new URL(request.url);
     const origin = request.headers.get("origin");
     const host = request.headers.get("host") ?? incoming.host;
@@ -50,6 +62,15 @@ export function queryRoute(name: Query) {
     )
       return error(403, "仅接受同源请求");
 
+    // 参数查询会触发 CAN 请求，只允许从本站显式发起的空 POST。
+    if (method === "POST") {
+      if (!origin) return error(403, "仅接受同源请求");
+      if (
+        request.headers.has("transfer-encoding") ||
+        Number(request.headers.get("content-length")) !== 0
+      )
+        return error(400, "该查询不接受请求体");
+    }
     const params = incoming.searchParams;
     const id = params.get("id");
     if (name === "recording") {
@@ -75,6 +96,7 @@ export function queryRoute(name: Query) {
     );
     try {
       const response = await fetch(target, {
+        method,
         headers: { Accept: "application/json" },
         cache: "no-store",
         redirect: "error",
