@@ -1,0 +1,60 @@
+.settings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+}
+.card {
+  padding: var(--pad);
+}
+.card h2 {
+  margin-bottom: 28px;
+}
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 21px;
+  border-top: 1px solid var(--border);
+  gap: 14px;
+}
+.option:last-child {
+  padding-bottom: 4px;
+}
+.footer {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  color: var(--secondary);
+  font-size: 13px;
+}
+.footer span {
+  color: var(--accent);
+}
+.footer button {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #c1cfe1;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.footer button:hover {
+  color: var(--accent);
+}
+@media (max-width: 1000px) {
+  .settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 400px) {
+  .option {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+}

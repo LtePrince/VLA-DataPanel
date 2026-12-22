@@ -1,0 +1,10 @@
+// 相对路径只指向本站。设备和数据服务的地址由 Next.js 服务端选择。
+export const collectorApi = {
+  state: "/api/v1/collector/state",
+} as const;
+
+export const managerApi = {
+  overview: "/api/v1/manager/overview",
+  recording: (id: string) =>
+    `/api/v1/manager/rec?${new URLSearchParams({ id })}`,
+} as const;

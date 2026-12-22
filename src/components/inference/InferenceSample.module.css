@@ -1,0 +1,129 @@
+.layout {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: var(--gap);
+}
+
+.layout section {
+  padding: var(--pad);
+}
+
+.task,
+.task label,
+.detail dl div,
+.stages button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.task,
+.task label {
+  flex-wrap: wrap;
+  color: var(--secondary);
+}
+
+.task {
+  grid-column: 1 / -1;
+  justify-content: space-between;
+}
+
+.task h2 {
+  margin-bottom: 8px;
+  color: var(--text);
+}
+
+.task select {
+  padding: 10px 20px 10px 12px;
+  font: 14px var(--mono);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--text);
+}
+
+.stages {
+  display: grid;
+  gap: 5px;
+  margin-top: 16px;
+}
+
+.stages button {
+  padding: 14px;
+  border-radius: 8px;
+  color: var(--secondary);
+}
+
+.stages button span {
+  font: 13px var(--mono);
+}
+
+.stages button svg {
+  margin-left: auto;
+}
+
+.stages button:hover {
+  background-color: #ffffff05;
+  color: var(--text);
+}
+
+.stages button[aria-pressed="true"] {
+  background-color: #143348;
+  color: var(--accent);
+}
+
+.detail h2 {
+  margin-bottom: 10px;
+  font-size: 20px;
+}
+
+.detail h2 span {
+  margin-right: 12px;
+  font-size: 14px;
+  color: var(--accent);
+}
+
+.detail dl {
+  margin: 22px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.detail dl div {
+  justify-content: space-between;
+  padding-block: 15px;
+  border-top: 1px solid var(--border);
+}
+
+.detail dt,
+.note {
+  color: var(--secondary);
+}
+
+.detail strong {
+  font: 500 16px var(--mono);
+}
+
+.note {
+  font-size: 13px;
+}
+
+@media (max-width: 760px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .stages {
+    grid-template-columns: repeat(5, 1fr);
+  }
+
+  .stages button {
+    padding: 12px 0;
+    justify-content: center;
+    font-size: 13px;
+  }
+
+  .stages button span,
+  .stages button svg {
+    display: none;
+  }
+}

@@ -1,0 +1,93 @@
+import "server-only";
+
+const queries = {
+  collectorState: { env: "COLLECTOR_BACKEND_URL", path: "/api/state" },
+  managerOverview: { env: "MANAGER_BACKEND_URL", path: "/api/overview" },
+  recording: { env: "MANAGER_BACKEND_URL", path: "/api/rec" },
+} as const;
+type Query = keyof typeof queries;
+
+function backendOrigin(value?: string) {
+  if (!value || !URL.canParse(value)) return null;
+  const url = new URL(value);
+  if (
+    !["http:", "https:"].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    url.pathname !== "/" ||
+    url.search ||
+    url.hash
+  )
+    return null;
+  return url.origin;
+}
+
+function error(status: number, message: string) {
+  return Response.json(
+    { error: message },
+    {
+      status,
+      headers: { "Cache-Control": "no-store" },
+    },
+  );
+}
+
+export function queryRoute(name: Query) {
+  const { env, path } = queries[name];
+  return async function handle(request: Request) {
+    // Next.js 默认也会让 HEAD 进入 GET。采集端每次收到查询都会更新页面心跳。
+    if (request.method !== "GET")
+      return new Response(null, { status: 405, headers: { Allow: "GET" } });
+    const incoming = new URL(request.url);
+    const origin = request.headers.get("origin");
+    const host = request.headers.get("host") ?? incoming.host;
+    if (
+      (origin && origin !== `${incoming.protocol}//${host}`) ||
+      request.headers.get("sec-fetch-site") === "cross-site"
+    )
+      return error(403, "仅接受同源请求");
+
+    const params = incoming.searchParams;
+    const id = params.get("id");
+    if (name === "recording") {
+      if (
+        params.size !== 1 ||
+        !id?.trim() ||
+        id.includes("..") ||
+        id.includes("/") ||
+        id.includes("\\")
+      ) {
+        return error(400, "请提供一个有效的录像 id");
+      }
+    } else if (params.size) {
+      return error(400, "该查询不接受参数");
+    }
+
+    const base = backendOrigin(process.env[env]);
+    if (!base) return error(503, "上游服务地址未配置或无效");
+    const target = new URL(path, base);
+    if (id) target.searchParams.set("id", id);
+    const timeout = AbortSignal.timeout(10_000);
+    try {
+      const response = await fetch(target, {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.any([request.signal, timeout]),
+      });
+      if (response.status === 204)
+        return new Response(null, {
+          status: 204,
+          headers: { "Cache-Control": "no-store" },
+        });
+      return Response.json(await response.json(), {
+        status: response.status,
+        headers: { "Cache-Control": "no-store" },
+      });
+    } catch {
+      if (request.signal.aborted) return new Response(null, { status: 499 });
+      if (timeout.aborted) return error(504, "上游服务响应超时");
+      return error(502, "上游服务不可用或未返回 JSON");
+    }
+  };
+}

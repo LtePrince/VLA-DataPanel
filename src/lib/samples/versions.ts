@@ -1,0 +1,55 @@
+// 仅供界面演示。每个版本的成功数都按同一组 100 条示范统计。
+export const versions = [
+  {
+    id: "vla-1.4",
+    family: "VLA",
+    version: "v1.4",
+    date: "2026-12-18",
+    dataset: "UMall-Pick 04",
+    steps: 80000,
+    successes: 94,
+    note: "补充货框边缘的抓取示范，改善纸盒靠近边角时的落点。",
+  },
+  {
+    id: "act-2.1",
+    family: "ACT",
+    version: "v2.1",
+    date: "2026-12-16",
+    dataset: "UMall-Pick 04",
+    steps: 60000,
+    successes: 91,
+    note: "延长放置阶段的动作序列，减少夹爪提前松开的情况。",
+  },
+  {
+    id: "vla-1.3",
+    family: "VLA",
+    version: "v1.3",
+    date: "2026-12-10",
+    dataset: "UMall-Pick 03",
+    steps: 64000,
+    successes: 89,
+    note: "增加侧视相机输入，补充抓取时手腕遮挡目标的示范。",
+  },
+  {
+    id: "act-2.0",
+    family: "ACT",
+    version: "v2.0",
+    date: "2026-12-04",
+    dataset: "UMall-Pick 03",
+    steps: 48000,
+    successes: 86,
+    note: "合并主从遥操作与手持示范，覆盖两种尺寸的包装盒。",
+  },
+  {
+    id: "vla-1.2",
+    family: "VLA",
+    version: "v1.2",
+    date: "2026-11-27",
+    dataset: "UMall-Pick 02",
+    steps: 40000,
+    successes: 82,
+    note: "以腕部视角和夹爪开度为输入，建立抓取与放置的基线。",
+  },
+] as const;
+
+export type ModelVersion = (typeof versions)[number];

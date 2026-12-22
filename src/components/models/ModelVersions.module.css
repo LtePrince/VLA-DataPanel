@@ -1,0 +1,156 @@
+.workspace {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 18px;
+  --pad: clamp(16px, 2vw, 28px);
+}
+
+.header,
+.detail dl div,
+.detail a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.header {
+  padding: 20px var(--pad);
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.list {
+  overflow: hidden;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  gap: clamp(10px, 1.3vw, 18px);
+  align-items: center;
+  width: 100%;
+  padding: 19px var(--pad);
+  text-align: left;
+  background: transparent;
+  color: var(--secondary);
+  border: none;
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+  font: inherit;
+}
+
+.row:focus-visible {
+  outline-offset: -3px;
+}
+
+.row:hover {
+  background-color: #ffffff05;
+}
+
+.row[aria-pressed="true"] {
+  box-shadow: inset 3px 0 var(--accent);
+  background: linear-gradient(100deg, #39caff18, #39caff05);
+}
+
+.row[aria-pressed="true"] svg,
+.detail h3 span {
+  color: var(--accent);
+}
+
+.row strong {
+  font-size: 15px;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.row time {
+  display: block;
+  margin-top: 5px;
+  font: 12px var(--mono);
+}
+
+.score {
+  font-size: 12px;
+}
+
+.score b {
+  color: var(--good);
+  font: 16px var(--mono);
+  margin-left: 8px;
+}
+
+.detail {
+  padding: var(--pad);
+  background-image: radial-gradient(
+    ellipse at top right,
+    #197cc51c,
+    transparent 65%
+  );
+  align-self: start;
+}
+
+.detail h3 {
+  font-size: 22px;
+  margin: 30px 0 12px;
+}
+
+.detail p,
+.detail dt {
+  color: var(--secondary);
+}
+
+.detail p {
+  line-height: 1.8;
+}
+
+.detail dl {
+  margin: 24px 0;
+  border-top: 1px solid var(--border);
+}
+
+.detail dl div {
+  padding-block: 13px;
+  border-bottom: 1px solid var(--border);
+}
+
+.detail dd {
+  margin: 0;
+  font: 14px var(--mono);
+}
+
+.detail a {
+  justify-content: center;
+  gap: 10px;
+  padding: 11px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #052134;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.detail a:hover {
+  filter: brightness(1.12);
+}
+
+@media (max-width: 940px) {
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+  .row {
+    padding-block: 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .row {
+    grid-template-columns: 1fr auto auto;
+  }
+  .row svg:first-child {
+    display: none;
+  }
+  .score b {
+    display: block;
+    margin: 0;
+  }
+}
