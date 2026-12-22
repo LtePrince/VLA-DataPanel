@@ -11,23 +11,19 @@ export default defineConfig({
     },
   },
   webServer: [
-    {
-      command: "npm run start -- --hostname 127.0.0.1 --port 3210",
-      url: baseURL,
-      reuseExistingServer: false,
-      env: {
-        DATACENTER_BACKEND_URL: "",
-        COLLECTOR_BACKEND_URL: "http://127.0.0.1:3211",
-        MANAGER_BACKEND_URL: "http://127.0.0.1:3212",
-      },
+    [3210, 0],
+    [3213, 3214],
+    [3216, 3215],
+    [3217, 3218],
+    [3219, 3220],
+    [3221, 3211],
+  ].map(([port, upstream]) => ({
+    command: `npm run start -- --hostname 127.0.0.1 --port ${port}`,
+    url: `http://127.0.0.1:${port}`,
+    reuseExistingServer: false,
+    env: {
+      DATACENTER_BACKEND_URL: upstream ? `http://127.0.0.1:${upstream}` : "",
+      MANAGER_BACKEND_URL: "http://127.0.0.1:3212",
     },
-    {
-      command: "npm run start -- --hostname 127.0.0.1 --port 3213",
-      url: "http://127.0.0.1:3213",
-      reuseExistingServer: false,
-      env: {
-        DATACENTER_BACKEND_URL: "http://127.0.0.1:3214",
-      },
-    },
-  ],
+  })),
 });

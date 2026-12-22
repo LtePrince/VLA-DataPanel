@@ -7,6 +7,11 @@ export const armApi = {
 
 export const collectorApi = {
   state: "/api/v1/collector/state",
+  home: "/api/v1/collector/home",
+  camera: (camera: "wrist" | "gemini" | "depth") =>
+    `/api/v1/collector/cameras/${camera}`,
+  action: (action: import("@/lib/collector").CollectorAction) =>
+    `/api/v1/collector/actions/${action}`,
 } as const;
 
 export const managerApi = {

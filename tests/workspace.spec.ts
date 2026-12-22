@@ -127,6 +127,7 @@ test("从模拟采集保存到逐条质检，丢弃锁定、改判与恢复均�
     .getByRole("navigation", { name: "主导航" })
     .getByRole("link", { name: "数据采集", exact: true })
     .click();
+  await page.getByText("模拟批次与质检", { exact: true }).click();
   await page.getByRole("button", { name: "手持 UMI" }).click();
   await expect(
     page.getByRole("button", { name: "开始模拟采集" }),

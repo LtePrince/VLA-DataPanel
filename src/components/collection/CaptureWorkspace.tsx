@@ -1,0 +1,295 @@
+"use client";
+
+import { useState } from "react";
+import {
+  ChevronDown,
+  Circle,
+  Home,
+  Link2,
+  LockKeyhole,
+  LockKeyholeOpen,
+  Settings2,
+  Square,
+  Video,
+  VideoOff,
+} from "lucide-react";
+import {
+  blockedReason,
+  type CollectorAction,
+  type CollectorState,
+} from "@/lib/collector";
+import { CollectionPanel } from "./CollectionPanel";
+import { useDraft } from "./useDraft";
+import { useCollector } from "./useCollector";
+import { CollectorDialog, type DialogKind } from "./CollectorDialog";
+import { CameraGrid } from "./CameraGrid";
+import styles from "./Collector.module.css";
+
+const shadowLabels: Record<string, string> = {
+  off: "未开启",
+  starting: "启动中",
+  on: "跟随中",
+  stopping: "停止中",
+  error: "异常",
+};
+
+function duration(value: number | null | undefined) {
+  const seconds = Math.floor(value ?? 0);
+  return [
+    Math.floor(seconds / 3600),
+    Math.floor(seconds / 60) % 60,
+    seconds % 60,
+  ]
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
+}
+
+function armStatus(control?: CollectorState["control"]["left"]) {
+  if (!control || control.held === null) return "未知";
+  if (!control.held) return "空闲";
+  return (
+    (control.owned ? "已接管" : "外部占用") +
+    (control.pid ? ` · PID ${control.pid}` : "")
+  );
+}
+
+function DemoBatches() {
+  const [draft] = useDraft();
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <details
+      className={styles.batches}
+      open={expanded || !!draft.startedAt}
+      onToggle={(e) => setExpanded(e.currentTarget.open)}
+    >
+      <summary>
+        模拟批次与质检
+        <ChevronDown size={16} />
+      </summary>
+      <CollectionPanel />
+    </details>
+  );
+}
+
+export function CaptureWorkspace() {
+  const {
+    state,
+    live,
+    offline,
+    notice,
+    pending,
+    execute,
+    saveHome,
+    localHome,
+  } = useCollector();
+  const [dialog, setDialog] = useState<{
+    kind: DialogKind;
+    session: string | null;
+    shadow: string;
+  }>();
+  const recording = !!state?.session || state?.state === "recording";
+  const saving = recording && state?.state === "stopping";
+  const preview = !!state?.preview.user_on;
+  const following = state?.shadow.state === "on";
+  const shadowStop =
+    following ||
+    state?.shadow.state === "error" ||
+    state?.shadow.state === "stopping";
+  const cameraAction = preview ? "preview_off" : "preview_on";
+  const shadowAction = shadowStop ? "shadow_off" : "shadow_on";
+  const recordAction = recording ? "stop" : "start";
+
+  function reason(action: CollectorAction | "edit") {
+    if (!state || pending) return pending ? "操作处理中" : "等待数据中心连接";
+    if (saving) return "正在保存采集数据";
+    if (state.shadow.busy && action === cameraAction) return "正在切换影子模式";
+    if (action === "edit") {
+      if (state.shadow.state !== "off") return "请先关闭影子模式";
+      return blockedReason(state, "return_home");
+    }
+    return blockedReason(state, action);
+  }
+  function request(action: CollectorAction | "edit") {
+    if (!state || pending || (action !== "edit" && reason(action))) return;
+    if (
+      action === "start" ||
+      action === "preview_on" ||
+      action === "preview_off"
+    ) {
+      void execute(action, false);
+    } else
+      setDialog({
+        kind: action,
+        session: state.session,
+        shadow: state.shadow.state,
+      });
+  }
+  function control(action: CollectorAction | "edit") {
+    const why = action === "edit" && state && !pending ? null : reason(action);
+    return {
+      disabled: !!why,
+      title: why ?? undefined,
+      onClick: () => request(action),
+    };
+  }
+  const warning = offline || notice || state?.error || state?.preview.error;
+  const dialogReason =
+    dialog &&
+    (dialog.session !== state?.session || dialog.shadow !== state?.shadow.state
+      ? "现场状态已变化，请关闭后重新核对"
+      : reason(dialog.kind));
+  const locked =
+    state &&
+    [state.control.left, state.control.right].some(
+      (arm) => arm.held !== false && !arm.owned,
+    );
+  const shadowHint =
+    locked && !shadowStop
+      ? reason(shadowAction)
+      : state?.shadow.busy || state?.shadow.state === "error"
+        ? state.shadow.msg
+        : null;
+  const recordHint = !recording && state && !pending ? reason("start") : null;
+  return (
+    <>
+      <header className={styles.header}>
+        <h1>数据采集</h1>
+        <span
+          className={styles.status}
+          data-warn={!!offline || !!state?.error}
+          data-recording={recording}
+        >
+          {offline
+            ? "连接中断"
+            : pending
+              ? "处理中"
+              : (state?.text ?? "正在连接")}
+        </span>
+        <button className={styles.action} {...control(cameraAction)}>
+          {preview ? <VideoOff size={16} /> : <Video size={16} />}
+          {preview ? "关闭预览" : "开启预览"}
+        </button>
+      </header>
+      {warning && (
+        <p className={styles.alert} role="alert">
+          {warning}
+        </p>
+      )}
+      <div className={styles.workspace}>
+        <CameraGrid
+          live={live}
+          preview={state?.preview}
+          recording={recording}
+        />
+        <section aria-label="采集控制" className={`panel ${styles.console}`}>
+          <section>
+            <h2 className="panel-heading">
+              <LockKeyhole size={17} />
+              控制锁
+            </h2>
+            <dl className={styles.locks}>
+              {(["left", "right"] as const).map((side) => {
+                const arm = state?.control[side];
+                return (
+                  <div key={side}>
+                    <dt>{side === "left" ? "左臂（从臂）" : "右臂（主臂）"}</dt>
+                    <dd data-warn={arm?.held && !arm.owned}>
+                      {arm?.held === false ? (
+                        <LockKeyholeOpen size={13} />
+                      ) : (
+                        <LockKeyhole size={13} />
+                      )}
+                      {armStatus(arm)}
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
+          </section>
+          <div className={styles.home}>
+            <button className={styles.action} {...control("edit")}>
+              <Settings2 size={16} />
+              设置 HOME 点
+            </button>
+            <button className={styles.action} {...control("return_home")}>
+              <Home size={16} />回 HOME
+            </button>
+          </div>
+          <section className={styles.section}>
+            <div className={styles.line}>
+              <h2 className="panel-heading">
+                <Link2 size={18} />
+                影子模式
+              </h2>
+              <span data-on={following}>
+                {state ? shadowLabels[state.shadow.state] : "—"}
+              </span>
+            </div>
+            <button className={styles.action} {...control(shadowAction)}>
+              {shadowStop ? "停止影子模式" : "开始影子模式"}
+            </button>
+            {shadowHint ? (
+              <p className={styles.hint}>{shadowHint}</p>
+            ) : (
+              state?.shadow.gripper_configured === false && (
+                <p className={styles.hint}>仅双臂跟随，夹爪未配置</p>
+              )
+            )}
+          </section>
+          <section className={styles.section}>
+            <dl className={styles.stats}>
+              <div>
+                <dt>采集时长</dt>
+                <dd>{state ? duration(state.ep_time) : "—"}</dd>
+              </div>
+              <div>
+                <dt>{recording ? "已采样" : "上次保存样本数"}</dt>
+                <dd>
+                  {state
+                    ? (recording ? state.ep : state.ep_saved).toLocaleString(
+                        "zh-CN",
+                      )
+                    : "—"}
+                </dd>
+              </div>
+            </dl>
+            <button
+              className={`${styles.action} ${recording ? styles.stop : styles.primary}`}
+              {...control(recordAction)}
+            >
+              {recording ? (
+                <Square size={13} fill="currentColor" />
+              ) : (
+                <Circle size={12} fill="currentColor" />
+              )}
+              {saving ? "正在保存" : recording ? "停止采集" : "开始采集"}
+            </button>
+            {recordHint &&
+              recordHint !== warning &&
+              recordHint !== shadowHint && (
+                <p className={styles.hint}>{recordHint}</p>
+              )}
+            {state?.session && (
+              <p className={styles.hint}>会话 {state.session}</p>
+            )}
+          </section>
+        </section>
+      </div>
+      {!live && <DemoBatches />}
+      {dialog && (
+        <CollectorDialog
+          kind={dialog.kind}
+          local={live ? undefined : localHome}
+          reason={dialogReason ?? null}
+          onClose={() => setDialog(undefined)}
+          onSave={saveHome}
+          onConfirm={(revision) => {
+            if (dialog.kind === "edit" || dialogReason) return;
+            void execute(dialog.kind, true, revision);
+            setDialog(undefined);
+          }}
+        />
+      )}
+    </>
+  );
+}

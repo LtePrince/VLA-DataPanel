@@ -88,9 +88,7 @@ for (const width of [1280, 375]) {
         await expect(scene).toBeVisible();
       } else {
         await expect(scene).toHaveCount(0);
-        await expect(
-          page.locator("main img, main canvas, main svg polyline"),
-        ).toHaveCount(0);
+        await expect(page.locator("main img, main canvas")).toHaveCount(0);
       }
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
@@ -101,61 +99,65 @@ for (const width of [1280, 375]) {
   });
 }
 
-test("采集和管理查询互相隔离，保留录像编号和错误状态", async ({
-  request,
-  baseURL,
-}) => {
-  const state = await request.get(collectorApi.state, {
-    headers: { Origin: baseURL!, Cookie: "a=b", Authorization: "test" },
-  });
-  expect(state.status()).toBe(200);
-  expect(await state.json()).toMatchObject({
-    service: "collector",
-    credentials: false,
-  });
-  expect(state.headers()["set-cookie"]).toBeUndefined();
-  expect(state.headers()["cache-control"]).toContain("no-store");
-  expect((await request.get(managerApi.overview)).status()).toBe(200);
-  const id = "一批 & 02+";
-  const rec = await request.get(managerApi.recording(id));
-  expect(await rec.json()).toMatchObject({ service: "manager", id });
-  expect((await request.get(managerApi.recording("missing"))).status()).toBe(
-    404,
-  );
-  expect(calls).toEqual([
-    "collector GET /api/state",
-    "manager GET /api/overview",
-    `manager GET /api/rec?${new URLSearchParams({ id })}`,
-    "manager GET /api/rec?id=missing",
-  ]);
-});
+test.describe("已配置采集和管理服务", () => {
+  test.use({ baseURL: "http://127.0.0.1:3221" });
 
-test("拒绝意外参数、跨源访问和控制指令", async ({ request }) => {
-  for (const path of [
-    collectorApi.state + "?seen=1",
-    managerApi.overview + "?url=http://example.org",
-    managerApi.recording(""),
-    managerApi.recording("../file"),
-    managerApi.recording("a") + "&id=b",
-  ]) {
-    expect((await request.get(path)).status()).toBe(400);
-  }
-  expect(
-    (
-      await request.get(collectorApi.state, {
-        headers: { Origin: "https://example.org" },
-      })
-    ).status(),
-  ).toBe(403);
-  expect((await request.head(collectorApi.state)).status()).toBe(405);
-  expect((await request.post(collectorApi.state)).status()).toBe(405);
-  expect((await request.post("/api/v1/collector/cmd")).status()).toBe(404);
-  expect(calls).toEqual([]);
-});
+  test("采集和管理查询互相隔离，保留录像编号和错误状态", async ({
+    request,
+    baseURL,
+  }) => {
+    const state = await request.get(collectorApi.state, {
+      headers: { Origin: baseURL!, Cookie: "a=b", Authorization: "test" },
+    });
+    expect(state.status()).toBe(200);
+    expect(await state.json()).toMatchObject({
+      service: "collector",
+      credentials: false,
+    });
+    expect(state.headers()["set-cookie"]).toBeUndefined();
+    expect(state.headers()["cache-control"]).toContain("no-store");
+    expect((await request.get(managerApi.overview)).status()).toBe(200);
+    const id = "一批 & 02+";
+    const rec = await request.get(managerApi.recording(id));
+    expect(await rec.json()).toMatchObject({ service: "manager", id });
+    expect((await request.get(managerApi.recording("missing"))).status()).toBe(
+      404,
+    );
+    expect(calls).toEqual([
+      "collector GET /api/collection/state",
+      "manager GET /api/overview",
+      `manager GET /api/rec?${new URLSearchParams({ id })}`,
+      "manager GET /api/rec?id=missing",
+    ]);
+  });
 
-test("不跟随上游重定向", async ({ request }) => {
-  expect((await request.get(managerApi.recording("redirect"))).status()).toBe(
-    502,
-  );
-  expect(calls).toEqual(["manager GET /api/rec?id=redirect"]);
+  test("拒绝意外参数、跨源访问和控制指令", async ({ request }) => {
+    for (const path of [
+      collectorApi.state + "?seen=1",
+      managerApi.overview + "?url=http://example.org",
+      managerApi.recording(""),
+      managerApi.recording("../file"),
+      managerApi.recording("a") + "&id=b",
+    ]) {
+      expect((await request.get(path)).status()).toBe(400);
+    }
+    expect(
+      (
+        await request.get(collectorApi.state, {
+          headers: { Origin: "https://example.org" },
+        })
+      ).status(),
+    ).toBe(403);
+    expect((await request.head(collectorApi.state)).status()).toBe(405);
+    expect((await request.post(collectorApi.state)).status()).toBe(405);
+    expect((await request.post("/api/v1/collector/cmd")).status()).toBe(404);
+    expect(calls).toEqual([]);
+  });
+
+  test("不跟随上游重定向", async ({ request }) => {
+    expect((await request.get(managerApi.recording("redirect"))).status()).toBe(
+      502,
+    );
+    expect(calls).toEqual(["manager GET /api/rec?id=redirect"]);
+  });
 });

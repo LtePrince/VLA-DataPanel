@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { CollectionPanel } from "@/components/collection/CollectionPanel";
+import { CaptureWorkspace } from "@/components/collection/CaptureWorkspace";
 
 export const metadata: Metadata = { title: "数据采集" };
 
 export default function CollectionPage() {
-  return <CollectionPanel />;
+  return <CaptureWorkspace />;
 }

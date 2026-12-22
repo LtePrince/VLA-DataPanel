@@ -14,13 +14,20 @@ const queries = {
     path: armApi.parameters("right"),
     method: "POST",
   },
-  collectorState: { env: "COLLECTOR_BACKEND_URL", path: "/api/state" },
+  collectorState: {
+    env: "DATACENTER_BACKEND_URL",
+    path: "/api/collection/state",
+  },
+  collectionHome: {
+    env: "DATACENTER_BACKEND_URL",
+    path: "/api/collection/home",
+  },
   managerOverview: { env: "MANAGER_BACKEND_URL", path: "/api/overview" },
   recording: { env: "MANAGER_BACKEND_URL", path: "/api/rec" },
 } as const;
 type Query = keyof typeof queries;
 
-function backendOrigin(value?: string) {
+export function backendOrigin(value?: string) {
   if (!value || !URL.canParse(value)) return null;
   const url = new URL(value);
   if (
@@ -50,7 +57,7 @@ export function queryRoute(name: Query) {
   const { env, path } = query;
   const method = "method" in query ? query.method : "GET";
   return async function handle(request: Request) {
-    // Next.js 默认也会让 HEAD 进入 GET。采集端每次收到查询都会更新页面心跳。
+    // Next.js 默认也会让 HEAD 进入 GET。
     if (request.method !== method)
       return new Response(null, { status: 405, headers: { Allow: method } });
     const incoming = new URL(request.url);
