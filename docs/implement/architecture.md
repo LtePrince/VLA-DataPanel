@@ -22,7 +22,7 @@
 
 ## 单臂视图
 
-[ArmStatus](../../src/components/arm/ArmStatus.tsx) 默认查看左臂。两个按钮通过 aria-pressed 标记当前项。[useArmFeedback](../../src/components/arm/useArmFeedback.ts) 同时保存所选侧、当前读数或错误，切臂立即清空上一侧状态。未配置 DataCenter 时仅使用 samples.ts，不启动轮询。
+[ArmStatus](../../src/components/arm/ArmStatus.tsx) 默认查看左臂。按 UMI `amper` 分支的 2080 配置，`left` 对应左臂（从臂）`can_nero_left`，`right` 对应右臂（主臂）`can_nero_right`。角色标注固定，两个按钮通过 `aria-pressed` 标记当前项。[useArmFeedback](../../src/components/arm/useArmFeedback.ts) 同时保存所选侧、当前读数或错误，切臂立即清空上一侧状态。未配置 DataCenter 时仅使用 samples.ts，不启动轮询。
 
 配置后仅在首页可见时串行轮询当前侧。成功后间隔 250 ms，失败后间隔 1 秒自动重试。浏览器超时 2 秒。切换、隐藏和卸载时清除计时器并取消请求，返回前台立即重读。检查响应侧别、关节序号和七轴角度完整性。关节位置和速度单位为 rad 和 rad/s，表格按显示偏好转换，力矩估算值按 N·m 显示。可空字段保持未知。星空图使用本地静态文件 [galaxy.webp](../../public/galaxy.webp)，由 AppShell 根据显示偏好加载。
 

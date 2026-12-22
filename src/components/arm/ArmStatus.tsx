@@ -14,7 +14,7 @@ import { asLength, samples, type ArmSample } from "./samples";
 import { JointDetails, JointTable } from "./JointDetails";
 import styles from "./ArmStatus.module.css";
 
-const sides = { left: "左臂", right: "右臂" } as const;
+const sides = { left: "左臂（从臂）", right: "右臂（主臂）" } as const;
 
 function ArmHeader({
   side,

@@ -28,8 +28,14 @@ for (const width of [1280, 375]) {
         requests.push(path);
     });
     await page.goto("/");
-    const left = page.getByRole("button", { name: "左臂", exact: true });
-    const right = page.getByRole("button", { name: "右臂", exact: true });
+    const left = page.getByRole("button", {
+      name: "左臂（从臂）",
+      exact: true,
+    });
+    const right = page.getByRole("button", {
+      name: "右臂（主臂）",
+      exact: true,
+    });
     const main = page.getByRole("main");
     await expect(left).toHaveAttribute("aria-pressed", "true");
     await expect(right).toHaveAttribute("aria-pressed", "false");

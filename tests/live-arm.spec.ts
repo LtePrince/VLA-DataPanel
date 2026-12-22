@@ -76,6 +76,7 @@ test("实测按当前侧轮询，切臂清空，断线重试，缺失字段不�
   const main = page.getByRole("main");
   const table = page.getByRole("table");
   await expect(page.getByRole("button", { name: "实时只读" })).toBeVisible();
+  await expect(main).toContainText("NERO · 左臂（从臂）");
   await expect(main).not.toContainText(/NERO-01|固件|夹爪/);
   await expect(table.getByRole("row")).toHaveCount(8);
   await expect(table.getByRole("row").nth(1).getByRole("cell")).toHaveText([
@@ -89,7 +90,8 @@ test("实测按当前侧轮询，切臂清空，断线重试，缺失字段不�
   await expect.poll(() => requests.length).toBeGreaterThan(1);
   expect(new Set(requests)).toEqual(new Set(["GET /api/arms/left/joints"]));
   mode = "offline";
-  await page.getByRole("button", { name: "右臂", exact: true }).click();
+  await page.getByRole("button", { name: "右臂（主臂）", exact: true }).click();
+  await expect(main).toContainText("NERO · 右臂（主臂）");
   await expect(main).toContainText("CAN 无反馈");
   await expect(main).not.toContainText(
     /MOVE_J|90\.00|NERO-02|can_nero_left|PID/,
