@@ -81,14 +81,13 @@ function Modes({
 export function ControlPanel({ pair, state, live, pending, onApply }: Props) {
   const [selection, setSelection] = useState<Selection>();
   const autoMode = state?.sdk_auto_motion_mode;
-  const sdkLabel =
-    "SDK 自动切换运动模式 · " +
+  const sdkStatus =
     (autoMode === undefined
       ? "未知"
       : autoMode
         ? "开启 (True)"
-        : "关闭 (False)") +
-    " · 只读";
+        : "关闭 (False)") + " · 只读";
+  const sdkLabel = "SDK 自动切换运动模式 · " + sdkStatus;
   return (
     <section className={`panel ${styles.panel}`} aria-label="控制面板">
       <header className={styles.heading}>
@@ -100,7 +99,9 @@ export function ControlPanel({ pair, state, live, pending, onApply }: Props) {
           className={styles.sdk}
           role="img"
           aria-label={sdkLabel}
-          title={sdkLabel}
+          tabIndex={0}
+          data-tooltip-label="SDK 自动切换运动模式"
+          data-tooltip={sdkStatus}
           data-enabled={autoMode ?? "unknown"}
         >
           <Repeat2 size={17} aria-hidden="true" />
@@ -129,7 +130,10 @@ export function ControlPanel({ pair, state, live, pending, onApply }: Props) {
                   className={styles.light}
                   role="img"
                   aria-label={status}
-                  title={status}
+                  tabIndex={0}
+                  data-tooltip={status}
+                  data-tooltip-label={armNames[side]}
+                  data-tooltip-tone={issue ? "warning" : "ready"}
                   data-state={
                     !data
                       ? reading?.error
@@ -141,7 +145,12 @@ export function ControlPanel({ pair, state, live, pending, onApply }: Props) {
                   }
                 />
               </div>
-              <div className={styles.modes} title={blocked ?? undefined}>
+              <div
+                className={styles.modes}
+                data-tooltip={blocked ?? undefined}
+                data-tooltip-tone="warning"
+                tabIndex={blocked ? 0 : undefined}
+              >
                 <Modes
                   source={data?.control_mode}
                   motion={data?.mode_feedback}

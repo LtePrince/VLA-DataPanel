@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { ArmSide } from "../src/lib/api/routes";
@@ -244,6 +244,20 @@ function shadowLight(page: Page, label: string) {
   return page.getByRole("img", { name: `影子模式：${label}`, exact: true });
 }
 
+async function hoverTip(target: Locator, message: RegExp) {
+  const page = target.page();
+  const tip = page.getByRole("tooltip");
+  await expect(target).toBeVisible();
+  await expect(target).not.toHaveAttribute("title", /.+/);
+  // 用实际坐标悬停，即使禁用按钮由外层接收鼠标事件也能覆盖。
+  await target.scrollIntoViewIfNeeded();
+  const box = (await target.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(tip).toBeVisible({ timeout: 450 });
+  await expect(tip).toContainText(message);
+  await expect(tip).toBeInViewport({ ratio: 1 });
+}
+
 async function openCollection(page: Page, width = 1280) {
   await page.setViewportSize({ width, height: 840 });
   await page.goto("/collection", { waitUntil: "domcontentloaded" });
@@ -471,12 +485,64 @@ test("双臂共用 SDK 自动切换配置，只读展示并区分未知状态", 
   );
   await expect(setting).toHaveAccessibleName(/关闭 .*False/);
   await expect(panel.getByRole("switch")).toHaveCount(0);
+  await hoverTip(setting, /关闭 .*False/);
+  const tip = page.getByRole("tooltip");
   autoMode = true;
   await expect(setting).toHaveAccessibleName(/开启 .*True/);
+  await expect(tip).toContainText(/开启 .*True/);
   autoMode = undefined;
   await expect(setting).toHaveAccessibleName(/未知/);
+  await expect(tip).toContainText("未知");
   autoMode = false;
   await expect(setting).toHaveAccessibleName(/关闭 .*False/);
+  await expect(tip).toContainText(/关闭 .*False/);
+  expect(writes).toEqual([]);
+});
+
+test("窄屏悬停 SDK 与状态灯快速显示提示，移出或 Esc 后关闭", async ({
+  page,
+}) => {
+  arms.left.control_mode = "ETHERNET_CONTROL_MODE";
+  await openCollection(page, 320);
+  const panel = page.getByRole("region", { name: "控制面板" });
+  const tip = page.getByRole("tooltip");
+  await expect(tip).toBeHidden();
+  await hoverTip(
+    panel.getByRole("img", { name: /SDK 自动切换运动模式/ }),
+    /SDK 自动切换运动模式.*关闭.*False/s,
+  );
+  await page.keyboard.press("Escape");
+  await expect(tip).toBeHidden();
+  for (const [target, message] of [
+    [panel.getByRole("img", { name: /请切换至 CAN/ }), /请切换至 CAN/],
+    [panel.getByRole("img", { name: /模式就绪/ }), /模式就绪/],
+    [shadowLight(page, "未开启"), /未开启/],
+    [button(page, "回 HOME"), /请切换至 CAN/],
+    [button(page, "开始影子模式"), /请切换至 CAN/],
+  ] as const) {
+    await hoverTip(target, message);
+    await page.mouse.move(1, 1);
+    await expect(tip).toBeHidden();
+  }
+  await expect(button(page, "回 HOME")).toBeDisabled();
+  await expect(button(page, "开始影子模式")).toBeDisabled();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
+
+test("键盘聚焦状态灯显示模式要求，移开焦点后关闭", async ({ page }) => {
+  arms.left.mode_feedback = "MOVE_J";
+  await openCollection(page);
+  const light = page.getByRole("img", { name: /请切换至 MOVE_MIT/ });
+  const tip = page.getByRole("tooltip");
+  await expect(light).toBeVisible();
+  await light.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(light).toBeFocused();
+  await expect(tip).toContainText("请切换至 MOVE_MIT");
+  await page.keyboard.press("Tab");
+  await expect(tip).toBeHidden();
   expect(writes).toEqual([]);
 });
 
@@ -622,12 +688,13 @@ test("双臂均须满足 CAN 和 MOVE_MIT，影子模式还需七轴差不超过
   await expect(follow).toBeDisabled();
   arms.right.mode_feedback = "MOVE_MIT";
   arms.left.j1 = 3.01;
-  await expect(follow).toHaveAttribute("title", /J1 相差 3.01°/);
-  await expect(page.getByRole("main")).not.toContainText("J1 相差");
   await expect(home).toBeEnabled();
   await expect(follow).toBeDisabled();
+  await expect(page.getByRole("main")).not.toContainText("J1 相差");
+  await hoverTip(follow, /J1 相差 3\.01°/);
   arms.left.j1 = 3;
   await expect(follow).toBeEnabled();
+  await expect(page.getByRole("tooltip")).toBeHidden();
   arms.right.age = 151;
   await expect(follow).toBeDisabled();
   await expect(home).toBeDisabled();

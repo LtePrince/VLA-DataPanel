@@ -31,7 +31,13 @@
   font-size: 13px;
   color: var(--good);
 }
+.shadowLight::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
 .shadowLight {
+  position: relative;
   width: 10px;
   height: 10px;
   margin-right: 4px;

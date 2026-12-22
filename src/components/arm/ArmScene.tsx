@@ -72,7 +72,7 @@ export function ArmScene({ joints }: { joints: Joint[] }) {
             <button
               aria-pressed={grid}
               aria-label="显示网格"
-              title="显示网格"
+              data-tooltip="显示网格"
               onClick={() => setGrid(!grid)}
             >
               <Grid2X2 />
@@ -80,14 +80,14 @@ export function ArmScene({ joints }: { joints: Joint[] }) {
             <button
               aria-pressed={axes}
               aria-label="显示坐标轴"
-              title="显示坐标轴"
+              data-tooltip="显示坐标轴"
               onClick={() => setAxes(!axes)}
             >
               <Axis3D />
             </button>
             <button
               aria-label="重置视角"
-              title="重置视角"
+              data-tooltip="重置视角"
               onClick={() => scene.reset()}
             >
               <RotateCcw />
@@ -95,7 +95,7 @@ export function ArmScene({ joints }: { joints: Joint[] }) {
             {document.fullscreenEnabled && (
               <button
                 aria-label={fullLabel}
-                title={fullLabel}
+                data-tooltip={fullLabel}
                 onClick={() =>
                   full
                     ? document.exitFullscreen()

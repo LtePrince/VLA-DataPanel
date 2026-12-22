@@ -71,7 +71,13 @@
   font-size: 14px;
   font-weight: 500;
 }
+.light::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
 .light {
+  position: relative;
   width: 7px;
   height: 7px;
   border-radius: 50%;

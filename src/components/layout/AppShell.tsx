@@ -7,6 +7,7 @@ import { useContext, useEffect, useState, type ReactNode } from "react";
 import { Maximize, Minimize } from "lucide-react";
 import { LiveArmContext } from "@/components/arm/LiveArmContext";
 import { usePreference } from "@/components/settings/preferences";
+import { TooltipLayer } from "./TooltipLayer";
 import styles from "./AppShell.module.css";
 
 const pages = [
@@ -57,7 +58,7 @@ function Fullscreen() {
     <button
       className={styles.iconButton}
       aria-label={title}
-      title={title}
+      data-tooltip={title}
       onClick={() => {
         const toggle = document.fullscreenElement
           ? document.exitFullscreen()
@@ -79,6 +80,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const showSky = usePreference("sky") === "show";
   return (
     <>
+      <TooltipLayer key={path} />
       {showSky && <div className={styles.sky} aria-hidden="true" />}
       <header className={styles.bar}>
         <div className={styles.top}>

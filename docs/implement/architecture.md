@@ -20,6 +20,8 @@
 | [lib/server/query.ts](../../src/lib/server/query.ts)                                                       | 仅读取服务端环境配置，限定上游、校验参数、处理取消、超时与错误。                               |
 | [tests](../../tests)                                                                                       | 验证导航、采集与质检流程、模型版本传递、设置持久化和查询转发。独立模拟上游覆盖演示与实时模式。 |
 
+[TooltipLayer](../../src/components/layout/TooltipLayer.tsx) 由 AppShell 挂载，统一处理 `data-tooltip`、可选标题 `data-tooltip-label` 和配色 `data-tooltip-tone`。在捕获阶段监听指针事件以支持禁用按钮。仅在提示可见时观察对应元素的属性变化，反馈更新后同步内容，禁用原因消失时关闭。提示通过 Portal 挂载到页面或全屏容器，显示期间用 `aria-describedby` 关联触发元素。
+
 ## 单臂视图
 
 [ArmStatus](../../src/components/arm/ArmStatus.tsx) 默认查看左臂。按 UMI `amper` 分支的 2080 配置，`left` 对应左臂（从臂）`can_nero_left`，`right` 对应右臂（主臂）`can_nero_right`。角色标注固定，两个按钮通过 `aria-pressed` 标记当前项。[useArmFeedback](../../src/components/arm/useArmFeedback.ts) 同时保存所选侧、当前读数或错误，切臂立即清空上一侧状态。未配置 DataCenter 时仅使用 samples.ts，不启动轮询。

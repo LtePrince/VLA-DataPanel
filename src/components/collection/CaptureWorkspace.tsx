@@ -139,7 +139,9 @@ export function CaptureWorkspace() {
     const why = action === "edit" && state && !pending ? null : reason(action);
     return {
       disabled: !!why,
-      title: action === "start" && !following ? undefined : (why ?? undefined),
+      "data-tooltip":
+        action === "start" && !following ? undefined : (why ?? undefined),
+      "data-tooltip-tone": "warning",
       onClick: () => request(action),
     };
   }
@@ -231,7 +233,15 @@ export function CaptureWorkspace() {
                 data-state={shadowState}
                 role="img"
                 aria-label={shadowLabel}
-                title={shadowLabel}
+                tabIndex={0}
+                data-tooltip={shadowLabel}
+                data-tooltip-tone={
+                  following
+                    ? "ready"
+                    : shadowState === "error"
+                      ? "warning"
+                      : undefined
+                }
               />
             </div>
             <button className={styles.action} {...control(shadow.action)}>

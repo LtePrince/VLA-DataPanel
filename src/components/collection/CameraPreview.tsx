@@ -67,7 +67,7 @@ export function CameraPreview() {
       </div>
       {file ? (
         <div className={styles.filename}>
-          <span title={file.name}>{file.name}</span>
+          <span data-tooltip={file.name}>{file.name}</span>
           <button
             className={styles.link}
             aria-label="移除预览"
