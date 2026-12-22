@@ -459,6 +459,30 @@ test("状态页显示 WEB_MODE，关节接口保留原始控制来源", async ({
   expect(writes).toEqual([]);
 });
 
+test("切换弹窗的风险提示和勾选说明各占一行且未溢出", async ({ page }) => {
+  await openCollection(page);
+  await modeButton(page, "left", "MOVE_J").click();
+  const dialog = page.getByRole("dialog");
+  const warning = dialog.getByText(/机械臂可能下坠或移动/);
+  const check = dialog
+    .locator("label")
+    .filter({ has: page.getByRole("checkbox") });
+  for (const width of [1280, 484, 375, 360, 320]) {
+    await page.setViewportSize({ width, height: 810 });
+    for (const row of [warning, check]) {
+      const fits = await row.evaluate(
+        (node) =>
+          node.scrollWidth <= node.clientWidth &&
+          node.scrollHeight <=
+            Math.ceil(parseFloat(getComputedStyle(node).lineHeight)),
+      );
+      expect(fits, `弹窗所在视口宽度 ${width}px`).toBe(true);
+    }
+  }
+  await page.keyboard.press("Escape");
+  expect(writes).toEqual([]);
+});
+
 test("控制面板只对选中臂提交一次已确认的组合切换，切换后不自动启动", async ({
   page,
 }) => {

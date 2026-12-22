@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal, TriangleAlert } from "lucide-react";
 import {
   armIssue,
   armNames,
@@ -224,6 +224,7 @@ function ConfirmMode({
         </div>
         <label className={styles.speed}>
           速度比例
+          {live && <span>随模式写入</span>}
           <input
             type="number"
             aria-label="速度比例"
@@ -240,20 +241,23 @@ function ConfirmMode({
           %
         </label>
       </div>
-      <p className={common.warning}>
-        {live
-          ? "速度比例会一并写入。切换时不发送持位目标，机械臂可能下坠或移动。"
-          : "演示操作，仅更新当前页面。"}
-      </p>
-      <label className={common.check}>
-        <input
-          type="checkbox"
-          checked={confirmed}
-          disabled={saving || !!reason || !!error}
-          onChange={(e) => setConfirmed(e.target.checked)}
-        />
-        已停止其他控制，机械臂静止且可靠支撑，周围无人，急停可用
-      </label>
+      <div className={styles.safety}>
+        <p className={common.warning}>
+          <TriangleAlert size={14} aria-hidden="true" />
+          {live
+            ? "切换时不发送持位目标，机械臂可能下坠或移动。"
+            : "演示操作，仅更新当前页面。"}
+        </p>
+        <label className={common.check}>
+          <input
+            type="checkbox"
+            checked={confirmed}
+            disabled={saving || !!reason || !!error}
+            onChange={(e) => setConfirmed(e.target.checked)}
+          />
+          其他控制已停，机械臂静止且撑稳，周围无人，急停可用
+        </label>
+      </div>
       {!saving && (error || reason) && (
         <p role="alert" className={common.warning}>
           {error || reason}
