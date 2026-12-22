@@ -48,7 +48,7 @@
 
 ## 采集页模块
 
-[CaptureWorkspace](../../src/components/collection/CaptureWorkspace.tsx) 组装控制区、[CameraGrid](../../src/components/collection/CameraGrid.tsx) 和 [CollectorDialog](../../src/components/collection/CollectorDialog.tsx)。页面可见时 [useCollector](../../src/components/collection/useCollector.ts) 每次读取完成 500 ms 后再请求，隐藏或卸载会取消请求。现场状态结构见 [lib/collector.ts](../../src/lib/collector.ts)。界面预判按钮可用性，后端复核会话、版本和控制权。操作请求只发一次，成功受理后重新读状态。演示模式不请求硬件，批次草稿和模拟控制状态分开。
+[CaptureWorkspace](../../src/components/collection/CaptureWorkspace.tsx) 组装控制区、[CameraGrid](../../src/components/collection/CameraGrid.tsx) 和 [CollectorDialog](../../src/components/collection/CollectorDialog.tsx)。页面可见时 [useCollector](../../src/components/collection/useCollector.ts) 每次读取完成 500 ms 后再请求，隐藏或卸载会取消请求。现场状态结构见 [lib/collector.ts](../../src/lib/collector.ts)。影子信号灯和启停按钮根据 `shadow.state` 同步更新。界面通过 `blockedReason` 预判操作可用性，后端复核会话、版本和控制权。操作请求只发一次。提交时递增操作序号，忽略先前发出的轮询结果。若后端仅返回受理回执，按钮保持禁用直至新一轮状态查询完成。演示模式不请求硬件，批次草稿和模拟控制状态分开。
 
 ## 路由映射
 

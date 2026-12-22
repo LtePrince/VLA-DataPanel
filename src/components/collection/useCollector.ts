@@ -170,7 +170,7 @@ export function useCollector() {
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
   const [revision, reload] = useState(0);
-  const busy = useRef(false);
+  const actionId = useRef(0);
   const [localHome, setLocalHome] = useState<HomeSnapshot>({
     current: sampleHome,
     versions: [sampleHome],
@@ -188,14 +188,15 @@ export function useCollector() {
           AbortSignal.any([signal, AbortSignal.timeout(3000)]),
         );
         if (!isCollectorState(value)) throw new Error("采集状态不完整");
-        if (signal.aborted) return;
+        if (signal.aborted || revision !== actionId.current) return;
         setState(value);
         setOffline("");
       } catch (error) {
-        if (signal.aborted) return;
+        if (signal.aborted || revision !== actionId.current) return;
         setState(undefined);
         setOffline((error as Error).message);
       }
+      setPending(false);
       timer = setTimeout(() => poll(signal), 500);
     }
     function stop() {
@@ -241,7 +242,8 @@ export function useCollector() {
   ) {
     if (
       !state ||
-      busy.current ||
+      pending ||
+      revision !== actionId.current ||
       blockedReason(state, action) ||
       (needsConfirmation(state, action) && !confirmed)
     )
@@ -251,7 +253,8 @@ export function useCollector() {
       setState((value) => value && simulate(value, action));
       return;
     }
-    busy.current = true;
+    // 旧轮询不能解锁按钮。只收到 202 受理回执时，等待本次操作后的状态。
+    const id = ++actionId.current;
     setPending(true);
     try {
       const response = await json(
@@ -263,13 +266,14 @@ export function useCollector() {
           ...(action === "return_home" && { revision: homeRevision }),
         },
       );
-      if (isCollectorState(response)) setState(response);
+      if (isCollectorState(response)) {
+        setState(response);
+        setPending(false);
+      }
     } catch (error) {
       setNotice((error as Error).message);
     } finally {
-      busy.current = false;
-      setPending(false);
-      reload((n) => n + 1);
+      reload(id);
     }
   }
 

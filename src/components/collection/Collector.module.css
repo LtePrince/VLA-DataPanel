@@ -23,14 +23,39 @@
   font-weight: 600;
   letter-spacing: 0.055em;
 }
-.status,
-.line > span {
+.line > span:not(.shadowLight) {
   font-size: 13px;
   color: var(--secondary);
 }
-.status,
-.line > span[data-on="true"] {
+.status {
+  font-size: 13px;
   color: var(--good);
+}
+.shadowLight {
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  border-radius: 50%;
+  color: #8999b1;
+  background: currentColor;
+  box-shadow: 0 0 0 4px #8999b11a;
+}
+.shadowLight[data-state="unknown"] {
+  background: transparent;
+  border: 1px dashed currentColor;
+}
+.shadowLight[data-state="on"] {
+  color: var(--good);
+}
+.shadowLight[data-state="starting"],
+.shadowLight[data-state="stopping"] {
+  color: #ffc16b;
+}
+.shadowLight[data-state="error"] {
+  color: #ff8181;
+}
+.shadowLight:not([data-state="off"], [data-state="unknown"]) {
+  box-shadow: 0 0 10px currentColor;
 }
 .status::before,
 .rec::before {
@@ -238,6 +263,12 @@
   color: #06182e;
   border-color: transparent;
   font-weight: 600;
+}
+.action.primary:disabled {
+  background: #17253bd9;
+  border-color: var(--border);
+  color: var(--secondary);
+  opacity: 0.7;
 }
 .action.primary:enabled:hover,
 .footer .primary:enabled:hover {

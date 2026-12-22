@@ -25,13 +25,22 @@ import { CollectorDialog, type DialogKind } from "./CollectorDialog";
 import { CameraGrid } from "./CameraGrid";
 import styles from "./Collector.module.css";
 
-const shadowLabels: Record<string, string> = {
-  off: "未开启",
-  starting: "启动中",
-  on: "跟随中",
-  stopping: "停止中",
-  error: "异常",
-};
+const shadowModes = {
+  off: { label: "未开启", button: "开始影子模式", action: "shadow_on" },
+  starting: {
+    label: "启动中",
+    button: "正在开启影子模式",
+    action: "shadow_on",
+  },
+  on: { label: "跟随中", button: "停止影子模式", action: "shadow_off" },
+  stopping: {
+    label: "停止中",
+    button: "正在停止影子模式",
+    action: "shadow_off",
+  },
+  error: { label: "异常", button: "停止影子模式", action: "shadow_off" },
+  unknown: { label: "状态未知", button: "开始影子模式", action: "shadow_on" },
+} as const;
 
 function duration(value: number | null | undefined) {
   const seconds = Math.floor(value ?? 0);
@@ -90,13 +99,11 @@ export function CaptureWorkspace() {
   const recording = !!state?.session || state?.state === "recording";
   const saving = recording && state?.state === "stopping";
   const preview = !!state?.preview.user_on;
-  const following = state?.shadow.state === "on";
-  const shadowStop =
-    following ||
-    state?.shadow.state === "error" ||
-    state?.shadow.state === "stopping";
+  const shadowState = state?.shadow.state ?? "unknown";
+  const shadow = shadowModes[shadowState];
+  const shadowLabel = `影子模式：${shadow.label}`;
+  const following = shadowState === "on";
   const cameraAction = preview ? "preview_off" : "preview_on";
-  const shadowAction = shadowStop ? "shadow_off" : "shadow_on";
   const recordAction = recording ? "stop" : "start";
 
   function reason(action: CollectorAction | "edit") {
@@ -128,7 +135,7 @@ export function CaptureWorkspace() {
     const why = action === "edit" && state && !pending ? null : reason(action);
     return {
       disabled: !!why,
-      title: why ?? undefined,
+      title: action === "start" ? undefined : (why ?? undefined),
       onClick: () => request(action),
     };
   }
@@ -144,12 +151,13 @@ export function CaptureWorkspace() {
       (arm) => arm.held !== false && !arm.owned,
     );
   const shadowHint =
-    locked && !shadowStop
-      ? reason(shadowAction)
+    locked && shadowState === "off"
+      ? reason(shadow.action)
       : state?.shadow.busy || state?.shadow.state === "error"
         ? state.shadow.msg
         : null;
-  const recordHint = !recording && state && !pending ? reason("start") : null;
+  const recordHint =
+    following && !recording && !pending ? reason("start") : null;
   return (
     <>
       <header className={styles.header}>
@@ -216,19 +224,19 @@ export function CaptureWorkspace() {
                 <Link2 size={18} />
                 影子模式
               </h2>
-              <span data-on={following}>
-                {state ? shadowLabels[state.shadow.state] : "—"}
-              </span>
+              <span
+                className={styles.shadowLight}
+                data-state={shadowState}
+                role="img"
+                aria-label={shadowLabel}
+                title={shadowLabel}
+              />
             </div>
-            <button className={styles.action} {...control(shadowAction)}>
-              {shadowStop ? "停止影子模式" : "开始影子模式"}
+            <button className={styles.action} {...control(shadow.action)}>
+              {shadow.button}
             </button>
-            {shadowHint ? (
+            {shadowHint && shadowHint !== warning && (
               <p className={styles.hint}>{shadowHint}</p>
-            ) : (
-              state?.shadow.gripper_configured === false && (
-                <p className={styles.hint}>仅双臂跟随，夹爪未配置</p>
-              )
             )}
           </section>
           <section className={styles.section}>

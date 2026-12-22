@@ -10,6 +10,8 @@ export const collectorActions = [
 
 export type CollectorAction = (typeof collectorActions)[number];
 
+const shadowStates = ["off", "starting", "on", "stopping", "error"] as const;
+
 type ArmControl = {
   held: boolean | null;
   pid: number | null;
@@ -24,7 +26,7 @@ export type CollectorState = {
   ep_saved: number;
   ep_time: number | null;
   shadow: {
-    state: string;
+    state: (typeof shadowStates)[number];
     msg: string;
     busy: boolean;
     gripper_configured?: boolean;
@@ -75,8 +77,7 @@ export function isCollectorState(value: unknown): value is CollectorState {
     (value.ep_time === null || Number.isFinite(value.ep_time)) &&
     nullableText(value.error) &&
     object(shadow) &&
-    typeof shadow.state === "string" &&
-    ["off", "starting", "on", "stopping", "error"].includes(shadow.state) &&
+    shadowStates.some((state) => state === shadow.state) &&
     typeof shadow.msg === "string" &&
     typeof shadow.busy === "boolean" &&
     object(preview) &&
@@ -121,7 +122,7 @@ export function blockedReason(
   const arms = [control.left, control.right];
   const owned = arms.every((arm) => arm.owned && arm.held === true);
   if (action === "start") {
-    if (shadow.state !== "on") return "请先开启影子模式";
+    if (shadow.state !== "on") return "影子模式未开启";
     if (!owned) return "影子模式尚未取得双臂控制权";
     if (
       !preview.enabled ||

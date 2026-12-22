@@ -21,7 +21,7 @@ const streams = new Set<string>();
 const writes: { path: string; body: Record<string, unknown> }[] = [];
 let frame: Buffer;
 let current = preset;
-let shadow = false;
+let shadowState: CollectorState["shadow"]["state"] = "off";
 let recording = false;
 let offline = false;
 let occupied = false;
@@ -30,6 +30,7 @@ let refuse = false;
 let polls = 0;
 
 function snapshot(): CollectorState {
+  const shadow = shadowState === "on";
   return {
     session: recording ? "session-ui" : null,
     state: recording ? "recording" : "idle",
@@ -39,8 +40,9 @@ function snapshot(): CollectorState {
     ep_time: recording ? 1.5 : null,
     error: null,
     shadow: {
-      state: shadow ? "on" : "off",
-      busy: false,
+      state: shadowState,
+      busy: shadowState === "starting" || shadowState === "stopping",
+      gripper_configured: false,
       msg: "",
     },
     preview: {
@@ -87,11 +89,11 @@ const mock = createServer(async (req, res) => {
         return;
       }
       const action = path.split("/").pop();
-      if (action === "shadow_on") shadow = true;
-      if (action === "shadow_off") shadow = false;
+      if (action === "shadow_on") shadowState = "on";
+      if (action === "shadow_off") shadowState = "off";
       if (action === "start") recording = true;
       if (action === "stop") recording = false;
-      res.end(JSON.stringify(snapshot()));
+      res.writeHead(202).end(JSON.stringify({ accepted: true }));
       return;
     }
     if (path === "/api/collection/home") {
@@ -127,7 +129,8 @@ test.beforeAll(async () => {
 });
 test.beforeEach(async ({ page }) => {
   current = preset;
-  shadow = recording = offline = refuse = occupied = false;
+  shadowState = "off";
+  recording = offline = refuse = occupied = false;
   ready = true;
   polls = writes.length = 0;
   streams.clear();
@@ -153,6 +156,10 @@ test.afterAll(async () => {
 
 function button(page: Page, name: string) {
   return page.getByRole("button", { name, exact: true });
+}
+
+function shadowLight(page: Page, label: string) {
+  return page.getByRole("img", { name: `影子模式：${label}`, exact: true });
 }
 
 async function openCollection(page: Page, width = 1280) {
@@ -213,7 +220,8 @@ test("移动端展示三路视频，保存人工 HOME 不触发运动", async ({
 });
 
 test("上游返回繁忙后只轮询状态，不重发采集命令", async ({ page }) => {
-  shadow = refuse = true;
+  shadowState = "on";
+  refuse = true;
   await openCollection(page);
   await button(page, "开始采集").click();
   await expect(page.getByText(/模拟采集台繁忙/)).toBeVisible();
@@ -231,8 +239,16 @@ test("现场确认开启影子、回 HOME、启停采集和停止影子互相独
   page,
 }) => {
   await openCollection(page);
+  await expect(shadowLight(page, "未开启")).toBeVisible();
+  await expect(page.getByText("未开启", { exact: true })).toHaveCount(0);
+  const removed = /仅双臂跟随|请先开启影子模式/;
+  await expect(page.getByText(removed)).toHaveCount(0);
+  await expect(page.getByTitle(removed)).toHaveCount(0);
   await expect(button(page, "开始采集")).toBeDisabled();
   await confirmAction(page, "开始影子模式", "确认开启");
+  await expect(shadowLight(page, "跟随中")).toBeVisible();
+  await expect(page.getByText(removed)).toHaveCount(0);
+  await expect(button(page, "开始采集")).toBeEnabled();
   const returning = page.waitForRequest(
     (req) =>
       req.method() === "POST" &&
@@ -245,11 +261,14 @@ test("现场确认开启影子、回 HOME、启停采集和停止影子互相独
   });
   await button(page, "开始采集").click();
   await expect(button(page, "停止采集")).toBeEnabled();
+  await expect(button(page, "停止影子模式")).toBeDisabled();
   await confirmAction(page, "停止采集", "确认停止");
   await expect(button(page, "开始采集")).toBeEnabled();
-  expect(shadow).toBe(true);
+  expect(shadowState).toBe("on");
   await confirmAction(page, "停止影子模式", "确认停止");
   await expect(button(page, "开始影子模式")).toBeEnabled();
+  await expect(shadowLight(page, "未开启")).toBeVisible();
+  await expect(button(page, "开始采集")).toBeDisabled();
   const confirmed = { session: null, confirmed: true };
   expect(writes).toEqual([
     { path: "/api/collection/actions/shadow_on", body: confirmed },
@@ -269,12 +288,54 @@ test("现场确认开启影子、回 HOME、启停采集和停止影子互相独
   ]);
 });
 
+test("操作受理后保持按钮禁用，直到读到新状态", async ({ page }) => {
+  shadowState = "on";
+  await openCollection(page);
+  const gate = Promise.withResolvers<void>();
+  await page.route("**/api/v1/collector/state", async (route) => {
+    if (recording) await gate.promise;
+    await route.continue();
+  });
+  const accepted = page.waitForResponse(
+    (res) => res.url().endsWith("/actions/start") && res.status() === 202,
+  );
+  await button(page, "开始采集").click();
+  await accepted;
+  try {
+    await expect(button(page, "开始采集")).toBeDisabled();
+    await expect(button(page, "停止影子模式")).toBeDisabled();
+    await expect(button(page, "回 HOME")).toBeDisabled();
+  } finally {
+    gate.resolve();
+  }
+  await expect(button(page, "停止采集")).toBeEnabled();
+  expect(writes).toHaveLength(1);
+});
+
+test("影子模式切换和异常时更新信号灯并禁止采集", async ({ page }) => {
+  shadowState = "starting";
+  await openCollection(page);
+  const toggle = page.getByRole("button", { name: /影子模式/ });
+  await expect(shadowLight(page, "启动中")).toBeVisible();
+  await expect(toggle).toBeDisabled();
+  await expect(button(page, "开始采集")).toBeDisabled();
+  shadowState = "stopping";
+  await expect(shadowLight(page, "停止中")).toBeVisible();
+  await expect(toggle).toBeDisabled();
+  await expect(button(page, "开始采集")).toBeDisabled();
+  shadowState = "error";
+  await expect(shadowLight(page, "异常")).toBeVisible();
+  await expect(button(page, "开始采集")).toBeDisabled();
+  expect(writes).toEqual([]);
+});
+
 test("采集服务失联时禁用操作，不回退到模拟采集，恢复后只读重连", async ({
   page,
 }) => {
   await openCollection(page);
   await expect(button(page, "开始影子模式")).toBeEnabled();
   offline = true;
+  await expect(shadowLight(page, "状态未知")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "开始影子模式", disabled: false }),
   ).toHaveCount(0);
@@ -290,7 +351,7 @@ test("外部占锁禁用影子与回 HOME，画面未就绪时不能采集", asy
   await openCollection(page);
   await expect(button(page, "开始影子模式")).toBeDisabled();
   await expect(button(page, "回 HOME")).toBeDisabled();
-  shadow = true;
+  shadowState = "on";
   ready = occupied = false;
   await expect(button(page, "停止影子模式")).toBeEnabled();
   await expect(button(page, "开始采集")).toBeDisabled();
