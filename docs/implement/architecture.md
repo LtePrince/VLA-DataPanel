@@ -52,7 +52,9 @@
 
 [CaptureWorkspace](../../src/components/collection/CaptureWorkspace.tsx) 组装控制区、[CameraGrid](../../src/components/collection/CameraGrid.tsx) 和 [CollectorDialog](../../src/components/collection/CollectorDialog.tsx)。页面可见时 [useCollector](../../src/components/collection/useCollector.ts) 每次读取完成 500 ms 后再请求，隐藏或卸载会取消请求。现场状态结构见 [lib/collector.ts](../../src/lib/collector.ts)。影子信号灯和启停按钮根据 `shadow.state` 同步更新。界面通过 `blockedReason` 预判操作可用性，后端复核会话、版本和控制权。操作请求只发一次。提交时递增操作序号，忽略先前发出的轮询结果。若后端仅返回受理回执，按钮保持禁用直至新一轮状态查询完成。演示模式不请求硬件，批次草稿和模拟控制状态分开。
 
-[ControlPanel](../../src/components/collection/ControlPanel.tsx) 负责单臂组合模式选择与确认。SDK 自动切换配置取自采集状态接口的 `sdk_auto_motion_mode`，仅展示，未增加设置接口。现场模式不从关节反馈推断此值，缺少字段时显示未知状态。图标的可访问名称与悬停提示同步更新。演示模式使用 `false`。[usePairFeedback](../../src/components/arm/usePairFeedback.ts) 并发读取左右臂，每次完成后等待 400 ms，单轮超时 800 ms。缺失、过期、错侧反馈和未提供检查结果的旧接口都不能授权启动。原始 ETHERNET_CONTROL_MODE 仅在展示时映射成 WEB_MODE。采集按钮和确认框同时使用任务状态及 [startupBlock](../../src/components/arm/control.ts) 的判断。停止和预览独立于机械臂的启动检查。
+采集状态中的 `shadow.gripper_mode` 可为 `off`、`observe`、`follow` 或 `invalid`。信号灯展示配置，不能据此判断夹爪实际运动状态。仅在 `follow` 时，CollectorDialog 根据 `gripper_managed` 和 `gripper_spring` 两个可选布尔值补充左爪使能与卸力、右爪主动回弹的说明。旧接口未返回模式时保留原提示，不根据 `gripper_configured` 推测跟随方式。三个字段仅供显示，不写入操作请求。
+
+[ControlPanel](../../src/components/collection/ControlPanel.tsx) 负责单臂组合模式选择与确认。SDK 自动切换配置取自采集状态接口的 `sdk_auto_motion_mode`，仅展示，未增加设置接口。现场模式不从关节反馈推断此值，缺少字段时显示未知状态。图标的可访问名称与悬停提示同步更新。演示模式使用 `false`。[usePairFeedback](../../src/components/arm/usePairFeedback.ts) 并发读取左右臂，每次完成后等待 400 ms，单轮超时 800 ms。缺失、过期、错侧反馈和未提供检查结果的旧接口都不能授权启动。原始 ETHERNET_CONTROL_MODE 仅在展示时映射成 WEB_MODE。采集按钮和确认框同时使用任务状态及 [startupBlock](../../src/components/arm/control.ts) 的判断。仅在启动影子模式且前置检查通过后，`alignmentIssue` 比较左右臂七个对应关节的角度。最大差值超过 3° 时返回回位提示和实测差值，分别用作悬停框的标题和正文。停止和预览独立于机械臂的启动检查。
 
 模式请求由 [armMode.ts](../../src/lib/armMode.ts) 校验原来源、原运动模式、目标来源、目标运动模式、速度比例和明确确认。只允许两个来源与两种运动模式，至少一项改变。代理仅接收同源 JSON，转发时限 5 秒，响应必须为 200 且来源与运动模式均匹配。请求结束后重新读取双臂状态，不在本地预测成功或自动启动任务。
 

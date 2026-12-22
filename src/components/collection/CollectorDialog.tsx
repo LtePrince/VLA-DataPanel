@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { RotateCcw, X } from "lucide-react";
+import type { CollectorState } from "@/lib/collector";
 import {
   type Angles,
   type HomeSnapshot,
@@ -79,8 +80,30 @@ const prompts = {
 } as const;
 export type DialogKind = keyof typeof prompts | "edit";
 
+function gripperNotice(kind: DialogKind, shadow?: CollectorState["shadow"]) {
+  if (shadow?.gripper_mode !== "follow") return;
+  const managed = shadow.gripper_managed;
+  const spring = shadow.gripper_spring ? "右爪会主动回弹。" : "";
+  if (kind === "shadow_on")
+    return (managed ? "左爪将使能并跟随右爪。" : "左爪将跟随右爪。") + spring;
+  if (kind === "shadow_off")
+    return (
+      (managed
+        ? "请先放下物体并松开右爪，左爪将停止跟随并卸力。"
+        : "请先放下物体，左爪将停止跟随。") +
+      (spring ? "右爪可能保持回弹力。" : "")
+    );
+  if (kind === "return_home" && shadow.state === "on")
+    return (
+      (managed
+        ? "请先放下物体并松开右爪，左爪回位时会卸力，随后重新使能并跟随。"
+        : "请先放下物体，回位期间左爪暂停跟随。") + spring
+    );
+}
+
 export function CollectorDialog({
   kind,
+  shadow,
   local,
   reason,
   onClose,
@@ -88,6 +111,7 @@ export function CollectorDialog({
   onSave,
 }: {
   kind: DialogKind;
+  shadow?: CollectorState["shadow"];
   local?: HomeSnapshot;
   reason: string | null;
   onClose: () => void;
@@ -112,6 +136,7 @@ export function CollectorDialog({
   }, [requiresHome, local]);
 
   const title = kind === "edit" ? "设置 HOME 点" : prompts[kind][0];
+  const gripper = gripperNotice(kind, shadow);
   return (
     <Modal title={title} onClose={onClose} locked={saving}>
       {kind === "edit" ? (
@@ -119,6 +144,7 @@ export function CollectorDialog({
       ) : (
         <p>{local ? "演示操作，仅更新当前页面。" : prompts[kind][2]}</p>
       )}
+      {gripper && <p className={styles.warning}>{gripper}</p>}
       {requiresHome && !home && !error && <p role="status">读取 HOME 设置…</p>}
       {kind === "return_home" && home && (
         <div className={styles.target}>

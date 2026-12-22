@@ -38,7 +38,10 @@ export function alignmentIssue(pair?: ArmPair) {
   );
   const max = Math.max(...differences);
   if (max <= Math.PI / 60) return null;
-  return `J${differences.indexOf(max) + 1} 相差 ${((max * 180) / Math.PI).toFixed(2)}°，需对位至 3° 以内`;
+  return {
+    label: "运动后跟随误差大于 3°，请回 HOME 校正",
+    detail: `J${differences.indexOf(max) + 1} 相差 ${((max * 180) / Math.PI).toFixed(2)}°`,
+  };
 }
 
 export function startupBlock(

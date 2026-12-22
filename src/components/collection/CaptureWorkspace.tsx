@@ -43,6 +43,13 @@ const shadowModes = {
   unknown: { label: "状态未知", button: "开始影子模式", action: "shadow_on" },
 } as const;
 
+const gripperModes = {
+  off: "夹爪配置 · 关闭",
+  observe: "夹爪配置 · 仅采样",
+  follow: "夹爪配置 · 左爪跟随右爪",
+  invalid: "夹爪配置无效",
+};
+
 function duration(value: number | null | undefined) {
   const seconds = Math.floor(value ?? 0);
   return [
@@ -106,6 +113,7 @@ export function CaptureWorkspace() {
   const shadowState = state?.shadow.state ?? "unknown";
   const shadow = shadowModes[shadowState];
   const shadowLabel = `影子模式：${shadow.label}`;
+  const gripperMode = state?.shadow.gripper_mode;
   const following = shadowState === "on";
   const cameraAction = preview ? "preview_off" : "preview_on";
   const recordAction = recording ? "stop" : "start";
@@ -137,10 +145,13 @@ export function CaptureWorkspace() {
   }
   function control(action: CollectorAction | "edit") {
     const why = action === "edit" && state && !pending ? null : reason(action);
+    const tip =
+      typeof why === "string" ? { label: undefined, detail: why } : why;
     return {
       disabled: !!why,
+      "data-tooltip-label": tip?.label,
       "data-tooltip":
-        action === "start" && !following ? undefined : (why ?? undefined),
+        action === "start" && !following ? undefined : tip?.detail,
       "data-tooltip-tone": "warning",
       onClick: () => request(action),
     };
@@ -234,12 +245,15 @@ export function CaptureWorkspace() {
                 role="img"
                 aria-label={shadowLabel}
                 tabIndex={0}
-                data-tooltip={shadowLabel}
+                data-tooltip-label={gripperMode && shadowLabel}
+                data-tooltip={
+                  gripperMode ? gripperModes[gripperMode] : shadowLabel
+                }
                 data-tooltip-tone={
-                  following
-                    ? "ready"
-                    : shadowState === "error"
-                      ? "warning"
+                  shadowState === "error" || gripperMode === "invalid"
+                    ? "warning"
+                    : following
+                      ? "ready"
                       : undefined
                 }
               />
@@ -294,8 +308,13 @@ export function CaptureWorkspace() {
       {dialog && (
         <CollectorDialog
           kind={dialog.kind}
+          shadow={state?.shadow}
           local={live ? undefined : localHome}
-          reason={dialogReason ?? null}
+          reason={
+            dialogReason && typeof dialogReason === "object"
+              ? `${dialogReason.label}（${dialogReason.detail}）`
+              : (dialogReason ?? null)
+          }
           onClose={() => setDialog(undefined)}
           onSave={saveHome}
           onConfirm={(revision) => {

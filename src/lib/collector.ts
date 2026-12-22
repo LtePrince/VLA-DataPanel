@@ -11,6 +11,7 @@ export const collectorActions = [
 export type CollectorAction = (typeof collectorActions)[number];
 
 const shadowStates = ["off", "starting", "on", "stopping", "error"] as const;
+const gripperModes = ["off", "observe", "follow", "invalid"] as const;
 
 type ArmControl = {
   held: boolean | null;
@@ -31,6 +32,9 @@ export type CollectorState = {
     msg: string;
     busy: boolean;
     gripper_configured?: boolean;
+    gripper_mode?: (typeof gripperModes)[number];
+    gripper_managed?: boolean;
+    gripper_spring?: boolean;
   };
   preview: {
     enabled: boolean;
@@ -83,6 +87,12 @@ export function isCollectorState(value: unknown): value is CollectorState {
     shadowStates.some((state) => state === shadow.state) &&
     typeof shadow.msg === "string" &&
     typeof shadow.busy === "boolean" &&
+    (shadow.gripper_mode === undefined ||
+      gripperModes.some((mode) => mode === shadow.gripper_mode)) &&
+    (shadow.gripper_managed === undefined ||
+      typeof shadow.gripper_managed === "boolean") &&
+    (shadow.gripper_spring === undefined ||
+      typeof shadow.gripper_spring === "boolean") &&
     object(preview) &&
     [preview.enabled, preview.user_on, preview.wrist, preview.gemini].every(
       (flag) => typeof flag === "boolean",

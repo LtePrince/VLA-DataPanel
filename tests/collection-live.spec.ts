@@ -30,6 +30,10 @@ let ready = true;
 let refuse = false;
 let polls = 0;
 let autoMode: boolean | undefined;
+let gripper: Pick<
+  CollectorState["shadow"],
+  "gripper_mode" | "gripper_managed" | "gripper_spring"
+> = {};
 
 function readyArm() {
   return {
@@ -98,7 +102,9 @@ function snapshot(): CollectorState {
     shadow: {
       state: shadowState,
       busy: shadowState === "starting" || shadowState === "stopping",
-      gripper_configured: false,
+      gripper_configured:
+        gripper.gripper_mode === "observe" || gripper.gripper_mode === "follow",
+      ...gripper,
       msg: "",
     },
     preview: {
@@ -199,6 +205,7 @@ test.beforeAll(async () => {
 });
 test.beforeEach(async ({ page }) => {
   autoMode = false;
+  gripper = {};
   arms.left = readyArm();
   arms.right = readyArm();
   current = preset;
@@ -382,6 +389,82 @@ test("现场确认开启影子、回 HOME、启停采集和停止影子互相独
     },
     { path: "/api/collection/actions/shadow_off", body: confirmed },
   ]);
+});
+
+test("信号灯悬停显示夹爪配置，旧接口保留原提示", async ({ page }) => {
+  await openCollection(page, 375);
+  const light = shadowLight(page, "未开启");
+  const tip = page.getByRole("tooltip");
+  await hoverTip(light, /^影子模式：未开启$/);
+  for (const [mode, label] of [
+    ["off", "夹爪配置 · 关闭"],
+    ["observe", "夹爪配置 · 仅采样"],
+    ["invalid", "夹爪配置无效"],
+    ["follow", "夹爪配置 · 左爪跟随右爪"],
+  ] as const) {
+    gripper = { gripper_mode: mode };
+    await expect(tip).toContainText(label);
+    await expect(light).toHaveAccessibleName("影子模式：未开启");
+    await expect(page.getByRole("main")).not.toContainText("夹爪配置");
+  }
+  await page.keyboard.press("Escape");
+  await expect(tip).toBeHidden();
+  expect(writes).toEqual([]);
+});
+
+test("跟随配置仅在对应动作确认时提示使能、卸力和回弹", async ({ page }) => {
+  gripper = {
+    gripper_mode: "follow",
+    gripper_managed: true,
+    gripper_spring: true,
+  };
+  await openCollection(page, 375);
+  const dialog = page.getByRole("dialog");
+  await button(page, "回 HOME").click();
+  await expect(dialog).toContainText("系统不会自动避障");
+  await expect(dialog).not.toContainText(/卸力|回弹|使能/);
+  await page.keyboard.press("Escape");
+  await button(page, "开始影子模式").click();
+  await expect(dialog).toContainText("夹爪空载");
+  await expect(dialog).toContainText("左爪将使能并跟随右爪");
+  await expect(dialog).toContainText("右爪会主动回弹");
+  await page.keyboard.press("Escape");
+  shadowState = "on";
+  await expect(shadowLight(page, "跟随中")).toBeVisible();
+  for (const action of ["停止影子模式", "回 HOME"]) {
+    await button(page, action).click();
+    await expect(dialog).toContainText(/请先放下物体并松开右爪.*左爪.*卸力/);
+    if (action === "停止影子模式")
+      await expect(dialog).toContainText("右爪可能保持回弹力");
+    await page.keyboard.press("Escape");
+  }
+  await expect(page.getByRole("main")).not.toContainText(
+    /卸力|主动回弹|请先放下物体/,
+  );
+  expect(writes).toEqual([]);
+});
+
+test("仅采样或未托管的夹爪不提示自动使能和卸力", async ({ page }) => {
+  gripper = { gripper_mode: "observe" };
+  await openCollection(page);
+  const dialog = page.getByRole("dialog");
+  await button(page, "开始影子模式").click();
+  await expect(dialog).toContainText("夹爪空载");
+  await expect(dialog).not.toContainText(/左爪|主动回弹/);
+  gripper = {
+    gripper_mode: "follow",
+    gripper_managed: false,
+    gripper_spring: false,
+  };
+  await expect(dialog).toContainText("左爪将跟随右爪");
+  await expect(dialog).not.toContainText(/使能|主动回弹/);
+  await page.keyboard.press("Escape");
+  shadowState = "on";
+  await button(page, "停止影子模式").click();
+  await expect(dialog).toContainText("请先放下物体");
+  await expect(dialog).not.toContainText("卸力");
+  await page.keyboard.press("Escape");
+  expect(writes).toEqual([]);
 });
 
 test("操作受理后保持按钮禁用，直到读到新状态", async ({ page }) => {
@@ -686,12 +769,20 @@ test("双臂均须满足 CAN 和 MOVE_MIT，影子模式还需七轴差不超过
   );
   await expect(home).toBeDisabled();
   await expect(follow).toBeDisabled();
+  await hoverTip(follow, /请切换至 MOVE_MIT/);
+  await expect(page.getByRole("tooltip")).not.toContainText("回 HOME");
   arms.right.mode_feedback = "MOVE_MIT";
   arms.left.j1 = 3.01;
   await expect(home).toBeEnabled();
   await expect(follow).toBeDisabled();
-  await expect(page.getByRole("main")).not.toContainText("J1 相差");
-  await hoverTip(follow, /J1 相差 3\.01°/);
+  await expect(page.getByRole("main")).not.toContainText(
+    /J1 相差|回 HOME 校正/,
+  );
+  const tip = page.getByRole("tooltip");
+  await expect(tip.locator("strong")).toHaveText(
+    "运动后跟随误差大于 3°，请回 HOME 校正",
+  );
+  await expect(tip).toContainText("J1 相差 3.01°");
   arms.left.j1 = 3;
   await expect(follow).toBeEnabled();
   await expect(page.getByRole("tooltip")).toBeHidden();
