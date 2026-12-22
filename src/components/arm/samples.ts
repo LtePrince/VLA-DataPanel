@@ -64,8 +64,6 @@ export function sampleReadings(arm: ArmSample): Readings {
       torque_nm: arm.joints.力矩[i],
       enabled: arm.enabled[i],
       bus_voltage_v: [23.9, 23.8, 23.8, 23.7, 23.6, 23.8, 23.6][i],
-      driver_temp_c: [43, 44, 41, 42, 41, 40, 37][i],
-      motor_temp_c: [35, 38, 35, 35, 35, 34, 34][i],
       flags: {
         voltage_low: false,
         motor_overheat: false,

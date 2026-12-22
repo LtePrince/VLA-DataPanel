@@ -16,8 +16,6 @@ export type Joint = {
   torque_nm: number | null;
   enabled: boolean | null;
   bus_voltage_v?: number | null;
-  driver_temp_c?: number | null;
-  motor_temp_c?: number | null;
   flags?: MotorFlags | null;
 };
 

@@ -234,18 +234,19 @@ test("实测按当前侧轮询，切臂清空，断线重试，缺失字段不�
   ]) {
     await expect(pose).toContainText(value);
   }
-  await expect(table.getByRole("row")).toHaveCount(13);
+  await expect(table.getByRole("row")).toHaveCount(11);
   await expect(table).not.toContainText(
-    /总线电流|电机电流|过流|碰撞保护|堵转保护/,
+    /驱动温度|电机温度|总线电流|电机电流|过流|碰撞保护|堵转保护/,
   );
+  await expect(
+    table.getByRole("row", { name: /驱动过温|电机过温/ }),
+  ).toHaveCount(2);
   const j1 = table.locator("td:first-of-type");
   await expect(j1).toHaveText([
     "90.00",
     "45.00",
     "0.12",
     "24.2",
-    "43.0",
-    "35.0",
     "开",
     "否",
     "否",
@@ -269,7 +270,7 @@ test("实测按当前侧轮询，切臂清空，断线重试，缺失字段不�
   await expect(table).toHaveCount(0);
   mode = "normal";
   await expect(main).toContainText("can_nero_right");
-  await expect(j1).toHaveText(["-90.00", ...Array(10).fill("—")]);
+  await expect(j1).toHaveText(["-90.00", ...Array(8).fill("—")]);
   await expect(main.locator('dt:has-text("控制锁") + dd')).toHaveText("—");
   await expect(pose).toContainText("—");
   await expect(pose).not.toContainText(/467\.377|0\.000/);

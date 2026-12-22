@@ -65,13 +65,13 @@ for (const width of [1280, 375]) {
     const leftTable = page.getByRole("table", { name: "左臂关节反馈" });
     await expect(leftTable).toBeHidden();
     await page.getByText("关节与电机详情").click();
-    await expect(leftTable.getByRole("row")).toHaveCount(13);
+    await expect(leftTable.getByRole("row")).toHaveCount(11);
     await expect(leftTable).not.toContainText(
-      /总线电流|电机电流|过流|碰撞保护|堵转保护/,
+      /驱动温度|电机温度|总线电流|电机电流|过流|碰撞保护|堵转保护/,
     );
     await expect(
-      leftTable.getByRole("row", { name: /电机温度/ }).getByRole("cell"),
-    ).toHaveText(["35.0", "38.0", "35.0", "35.0", "35.0", "34.0", "34.0"]);
+      leftTable.getByRole("row", { name: /总线电压/ }).getByRole("cell"),
+    ).toHaveText(["23.9", "23.8", "23.8", "23.7", "23.6", "23.8", "23.6"]);
     await expect(main).toContainText("can_nero_left");
     await expect(main).toContainText("VLA-DataCenter NERO");
     await expect(main).toContainText("8421");

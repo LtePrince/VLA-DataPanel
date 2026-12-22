@@ -96,16 +96,6 @@ function FeedbackTable({ joints, side }: { joints: Joint[]; side: string }) {
             unit="V"
             values={joints.map((j) => numberText(j.bus_voltage_v))}
           />
-          <Row
-            label="驱动温度"
-            unit="°C"
-            values={joints.map((j) => numberText(j.driver_temp_c))}
-          />
-          <Row
-            label="电机温度"
-            unit="°C"
-            values={joints.map((j) => numberText(j.motor_temp_c))}
-          />
         </tbody>
         <tbody>
           <Columns title="状态信息" />
