@@ -3,8 +3,9 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import { Maximize, Minimize } from "lucide-react";
+import { LiveArmContext } from "@/components/arm/LiveArmContext";
 import { usePreference } from "@/components/settings/preferences";
 import styles from "./AppShell.module.css";
 
@@ -71,6 +72,7 @@ function Fullscreen() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
+  const live = useContext(LiveArmContext) && path === "/";
   const current = pages.find((page) => page.url === path);
   const showSky = usePreference("sky") === "show";
   return (
@@ -96,11 +98,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className={styles.tools}>
-            <button popoverTarget="demo-info" className={styles.demo}>
-              演示模式
+            <button popoverTarget="source-info" className={styles.demo}>
+              {live ? "实时只读" : "演示模式"}
             </button>
-            <div className={styles.info} popover="auto" id="demo-info">
-              当前使用本地样例，未连接真实设备，也不会向机械臂发送指令。
+            <div className={styles.info} popover="auto" id="source-info">
+              {live
+                ? "仅查看所选机械臂的反馈，不申请控制权或发送运动指令。"
+                : "当前使用本地样例，未连接真实设备，也不会向机械臂发送指令。"}
             </div>
             <Clock />
             <Fullscreen />

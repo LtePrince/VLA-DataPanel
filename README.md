@@ -1,6 +1,6 @@
 # VLA-DataPanel
 
-面向机器人抓取示范的 React + Next.js 工作台。顶部导航包括机械臂状态、数据采集、数据管理、模型版本管理、模型推理和设置。当前以本地样例演示流程，无需连接机器人或相机。
+面向机器人抓取示范的 React + Next.js 工作台。顶部导航包括机械臂状态、数据采集、数据管理、模型版本管理、模型推理和设置。机械臂状态页可接入 VLA-DataCenter 实时读取七轴反馈。其他业务流程使用本地样例。
 
 ## 本地运行
 
@@ -15,7 +15,16 @@ npm run dev
 
 ## 查看机械臂状态
 
-首页默认显示左臂。在标题右侧切换左右臂，展开「驱动与关节详情」查看单臂反馈。点击控制锁旁的问号可查看说明。设置页支持隐藏星空背景。
+首页默认显示左臂，标题右侧可切换至右臂。在设置页选择角度与角速度的单位。未配置上游时显示「演示模式」，展开「驱动与关节详情」查看样例。
+
+在连接机械臂的主机上启动 [VLA-DataCenter](https://github.com/LtePrince/VLA-DataCenter)。在同一台主机上设置 `.env.local` 中的 `DATACENTER_BACKEND_URL=http://127.0.0.1:8000` 并重启 Next.js。使用生产构建时也可以直接运行以下命令。
+
+```sh
+npm run build
+DATACENTER_BACKEND_URL=http://127.0.0.1:8000 npm start -- --hostname 127.0.0.1 --port 3000
+```
+
+此时首页标注「实时只读」，直接显示所选臂 J1 至 J7 的反馈，失联时显示原因并自动重试。远程查看只需在本地运行 `ssh -N -L 3000:127.0.0.1:3000 vla-2080`，再打开 [本地首页](http://localhost:3000)。浏览器只访问前端，无需转发 8000 端口。
 
 ## 试用采集到质检
 
@@ -38,6 +47,6 @@ npx playwright install chromium --only-shell
 npm test
 ```
 
-`npm test` 会先构建生产版本，再通过 Playwright 验证六页导航、模拟采集、质检、版本切换、设置和查询路由。测试使用本机 3210 至 3212 端口的临时服务，不需要 2080 或 UMI 环境。也可用 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 指定已有的 Chrome 可执行文件。
+`npm test` 会先构建生产版本，再通过 Playwright 验证六页导航、模拟采集、质检、版本切换、设置和查询路由。同时验证模拟关节反馈、切臂、断线恢复和后台暂停。测试使用本机 3210 至 3214 端口的临时服务，不需要 2080 或 UMI 环境。也可用 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 指定已有的 Chrome 可执行文件。
 
 工程分层参考 [3D-VisualPanel](https://github.com/LtePrince/3D-VisualPanel/tree/bf982c38fdbae54788baaab69c3a12a7e02d477a)，业务依据见[功能文档](docs/design/features.md)。

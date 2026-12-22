@@ -1,6 +1,9 @@
 import "server-only";
+import { armApi } from "@/lib/api/routes";
 
 const queries = {
+  leftJoints: { env: "DATACENTER_BACKEND_URL", path: armApi.joints("left") },
+  rightJoints: { env: "DATACENTER_BACKEND_URL", path: armApi.joints("right") },
   collectorState: { env: "COLLECTOR_BACKEND_URL", path: "/api/state" },
   managerOverview: { env: "MANAGER_BACKEND_URL", path: "/api/overview" },
   recording: { env: "MANAGER_BACKEND_URL", path: "/api/rec" },
@@ -67,7 +70,9 @@ export function queryRoute(name: Query) {
     if (!base) return error(503, "上游服务地址未配置或无效");
     const target = new URL(path, base);
     if (id) target.searchParams.set("id", id);
-    const timeout = AbortSignal.timeout(10_000);
+    const timeout = AbortSignal.timeout(
+      env === "DATACENTER_BACKEND_URL" ? 1_500 : 10_000,
+    );
     try {
       const response = await fetch(target, {
         headers: { Accept: "application/json" },

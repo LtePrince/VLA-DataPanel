@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import type { ArmSide } from "@/lib/api/routes";
+import { useArmFeedback, type ArmFeedback } from "./useArmFeedback";
 import {
   CircleHelp,
   LockKeyhole,
@@ -10,41 +11,55 @@ import {
 } from "lucide-react";
 import { usePreference } from "@/components/settings/preferences";
 import { asLength, samples, type ArmSample } from "./samples";
-import { JointDetails } from "./JointDetails";
+import { JointDetails, JointTable } from "./JointDetails";
 import styles from "./ArmStatus.module.css";
 
+const sides = { left: "左臂", right: "右臂" } as const;
+
 function ArmHeader({
-  arm,
-  onChange,
+  side,
+  select,
+  health,
+  warning,
+  name,
+  channel,
+  firmware,
 }: {
-  arm: ArmSample;
-  onChange: (arm: ArmSample) => void;
+  side: ArmSide;
+  select: (value: ArmSide) => void;
+  health: string;
+  warning?: boolean;
+  name: string;
+  channel?: string;
+  firmware?: string;
 }) {
   return (
     <header className={styles.header}>
       <div className={styles.title}>
         <h1>机械臂状态</h1>
-        <span className={styles.health}>{arm.armStatus}</span>
+        <span className={styles.health} data-warning={warning} role="status">
+          {health}
+        </span>
       </div>
       <div className={styles.identity} aria-live="polite" aria-atomic="true">
-        <strong>{arm.name}</strong>
-        <span>{arm.channel}</span>
-        <span>固件 v{arm.firmware}</span>
+        <strong>{name}</strong>
+        {channel && <span>{channel}</span>}
+        {firmware && <span>固件 v{firmware}</span>}
       </div>
       <div
         className={styles.switcher}
         role="group"
         aria-label="切换查看的机械臂"
       >
-        {samples.map((item) => (
+        {(["left", "right"] as const).map((item) => (
           <button
-            key={item.name}
+            key={item}
             type="button"
-            aria-pressed={arm === item}
+            aria-pressed={side === item}
             aria-controls="arm-readings"
-            onClick={() => onChange(item)}
+            onClick={() => select(item)}
           >
-            {item.side}
+            {sides[item]}
           </button>
         ))}
       </div>
@@ -52,9 +67,21 @@ function ArmHeader({
   );
 }
 
-function ControlSummary({ arm }: { arm: ArmSample }) {
+function ControlSummary({
+  locked,
+  control,
+  mode,
+  opening,
+  age,
+}: {
+  locked: boolean | null;
+  control: string | null;
+  mode: string | null;
+  opening?: number;
+  age?: number;
+}) {
   const metres = usePreference("length") === "m";
-  const Lock = arm.lock ? LockKeyhole : LockKeyholeOpen;
+  const Lock = locked ? LockKeyhole : LockKeyholeOpen;
   return (
     <>
       <dl className={styles.summary}>
@@ -65,24 +92,43 @@ function ControlSummary({ arm }: { arm: ArmSample }) {
               <CircleHelp size={15} />
             </button>
           </dt>
-          <dd className={arm.lock ? styles.occupied : styles.free}>
-            <Lock size={21} />
-            {arm.lock ? "已占用" : "空闲"}
+          <dd
+            className={
+              locked === null
+                ? undefined
+                : locked
+                  ? styles.occupied
+                  : styles.free
+            }
+          >
+            {locked !== null && <Lock size={21} />}
+            {locked === null ? "—" : locked ? "已占用" : "空闲"}
           </dd>
         </div>
         <div>
           <dt>控制模式</dt>
-          <dd>{arm.controlMode}</dd>
+          <dd>{control ?? "—"}</dd>
         </div>
         <div>
           <dt>运动模式</dt>
-          <dd>{arm.modeFeedback}</dd>
+          <dd>{mode ?? "—"}</dd>
         </div>
         <div>
-          <dt>夹爪开度</dt>
-          <dd>
-            {asLength(arm.opening, metres)} <small>{metres ? "m" : "mm"}</small>
-          </dd>
+          {opening !== undefined ? (
+            <>
+              <dt>夹爪开度</dt>
+              <dd>
+                {asLength(opening, metres)} <small>{metres ? "m" : "mm"}</small>
+              </dd>
+            </>
+          ) : (
+            <>
+              <dt>反馈采样延迟</dt>
+              <dd>
+                {age?.toFixed(1)} <small>ms</small>
+              </dd>
+            </>
+          )}
         </div>
       </dl>
       <div popover="auto" id="lock-info" className={styles.explain}>
@@ -173,19 +219,103 @@ function DriverReadings({ arm }: { arm: ArmSample }) {
   );
 }
 
-export function ArmStatus() {
-  const [arm, setArm] = useState(samples[0]);
+function motionLabel(value: string | null) {
+  if (value === "REACH_TARGET_POS_SUCCESSFULLY") return "已到位";
+  if (value === "REACH_TARGET_POS_FAILED") return "未到位";
+  return value ?? "—";
+}
+
+function LiveReadings({ arm }: { arm: ArmFeedback }) {
   return (
     <>
-      <ArmHeader arm={arm} onChange={setArm} />
+      <ControlSummary
+        locked={arm.lock_held}
+        control={arm.control_mode}
+        mode={arm.mode_feedback}
+        age={arm.age_ms}
+      />
+      <div className={`${styles.detail} ${styles.live}`}>
+        <JointTable live side={sides[arm.side]} joints={arm.joints} />
+        <dl className={styles.more}>
+          <div>
+            <dt>运动状态</dt>
+            <dd>{motionLabel(arm.motion_status)}</dd>
+          </div>
+          <div>
+            <dt>示教状态</dt>
+            <dd>
+              {arm.teach_status === "DISABLED"
+                ? "关闭"
+                : (arm.teach_status ?? "—")}
+            </dd>
+          </div>
+          <div>
+            <dt>故障码</dt>
+            <dd>
+              {arm.error_code === null
+                ? "—"
+                : "0x" +
+                  arm.error_code.toString(16).toUpperCase().padStart(4, "0")}
+            </dd>
+          </div>
+          <div>
+            <dt>持锁进程</dt>
+            <dd>
+              {arm.lock_held === false
+                ? "无"
+                : arm.lock_pid === null
+                  ? "—"
+                  : "PID " + arm.lock_pid}
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </>
+  );
+}
+
+export function ArmStatus() {
+  const { live, side, select, feedback, error } = useArmFeedback();
+  const sample = live ? undefined : samples[side === "left" ? 0 : 1];
+  const healthy =
+    feedback?.arm_status === "NORMAL" && feedback.error_code === 0;
+  return (
+    <>
+      <ArmHeader
+        side={side}
+        select={select}
+        health={
+          sample?.armStatus ??
+          (error ? "断开" : !feedback ? "等待" : healthy ? "正常" : "待检查")
+        }
+        warning={live && !healthy}
+        name={sample?.name ?? `NERO · ${sides[side]}`}
+        channel={sample?.channel ?? feedback?.channel}
+        firmware={sample?.firmware}
+      />
       <section
         className={`panel ${styles.status}`}
         id="arm-readings"
-        aria-label={arm.side + "状态"}
+        aria-label={sides[side] + "状态"}
       >
-        <ControlSummary arm={arm} />
-        <DriverReadings arm={arm} />
-        <JointDetails arm={arm} />
+        {sample ? (
+          <>
+            <ControlSummary
+              locked={Boolean(sample.lock)}
+              control={sample.controlMode}
+              mode={sample.modeFeedback}
+              opening={sample.opening}
+            />
+            <DriverReadings arm={sample} />
+            <JointDetails arm={sample} />
+          </>
+        ) : feedback ? (
+          <LiveReadings arm={feedback} />
+        ) : (
+          <p className={styles.message} role="status">
+            {error ? `${error}，正在重试…` : "正在读取关节反馈…"}
+          </p>
+        )}
       </section>
     </>
   );
