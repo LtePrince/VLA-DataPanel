@@ -10,7 +10,7 @@
 | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | [src/app](../../src/app)                                                                                   | 注册六页、布局、全局样式与 Route Handlers。使用查询参数的页面在 Suspense 中读取参数。              |
 | [components/layout](../../src/components/layout)                                                           | 顶部导航、时钟、全屏、演示说明、星空背景及通用页标题。状态页单独组合带左右臂选择的标题。           |
-| [components/arm](../../src/components/arm)                                                                 | ArmStatus 组装所选侧概览和关节表，useArmFeedback 管理查询和反馈状态。                              |
+| [components/arm](../../src/components/arm)                                                                 | ArmStatus 组装三维视图、状态卡片和关节表，useArmFeedback 管理查询和反馈状态。                      |
 | [components/collection](../../src/components/collection)                                                   | 采集表单、会话草稿、临时视频预览和最近批次。更换视频或组件卸载时撤销对象 URL。                     |
 | [components/data](../../src/components/data)                                                               | 批次列表和质检详情。用 `/data?batch=…` 定位批次。                                                  |
 | [lib/samples](../../src/lib/samples)                                                                       | 共享演示批次、存储适配器与模型版本。原始判定和复核分开保留，锁定记录的原判优先。                   |
@@ -26,6 +26,12 @@
 
 配置后仅在首页可见时串行轮询当前侧。成功后间隔 250 ms，失败后间隔 1 秒自动重试。浏览器超时 2 秒。切换、隐藏和卸载时清除计时器并取消请求，返回前台立即重读。检查响应侧别、关节序号和七轴角度完整性。关节位置和速度单位为 rad 和 rad/s，表格按显示偏好转换，力矩估算值按 N·m 显示。可空字段保持未知。星空图使用本地静态文件 [galaxy.webp](../../public/galaxy.webp)，由 AppShell 根据显示偏好加载。
 
+### 模型与位姿
+
+- **关节模型** 取自 UMI 的 `stellar_description/stellar_2.urdf` 单臂七轴链，以基座为坐标原点。2080 上的 `base_link.STL` 和 `Link1.STL` 至 `Link7.STL` 经 UMI 的 `MESHES.sha256` 核对后简化，连同关节原点和父子层级导出为 [nero.glb](../../public/nero.glb)。模型不包含夹爪或现场安装偏置，未做整机标定，不用于碰撞判断。
+- **三维渲染** 使用 Three.js，将关节 `position_rad` 按序应用到 J1 至 J7 节点。OrbitControls 管理相机视角与缩放。WebGL 2 不可用或模型加载失败时，读数卡片、关节表和轮询仍可用。
+- **法兰位姿** 独立读取同一响应中的 `position_m`（基座坐标系下的 X、Y、Z，米）和 `orientation_rad`（Rx、Ry、Rz，弧度，固定轴 XYZ 旋转）。前端按偏好换算显示。后端未收到完整有效的三组位姿帧时，两字段均为 `null`，页面显示「—」，不以模型计算值填补。
+
 ## 存储与硬件边界
 
 - 当前标签页的采集草稿存放于 sessionStorage 的 `vla.collection.draft.v1`。保存成功后写入 localStorage 的 `vla.demo.batches.v1` 并重置草稿。显示偏好使用 `vla.display.*`。切换页面或刷新后用 useSyncExternalStore 读取浏览器快照。
@@ -38,7 +44,7 @@
 
 | 本站 GET                   | 环境变量                 | Python 服务 GET           | 内容                                   |
 | -------------------------- | ------------------------ | ------------------------- | -------------------------------------- |
-| `/api/arms/{side}/joints`  | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/joints` | 单臂七轴反馈、控制器状态和协作锁       |
+| `/api/arms/{side}/joints`  | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/joints` | 七轴反馈、法兰位姿、控制器状态和协作锁 |
 | `/api/v1/collector/state`  | `COLLECTOR_BACKEND_URL`  | `/api/state`              | 会话、当前条、夹爪、相机和影子模式     |
 | `/api/v1/manager/overview` | `MANAGER_BACKEND_URL`    | `/api/overview`           | 批次列表、商品计数、处理状态和存储空间 |
 | `/api/v1/manager/rec?id=…` | `MANAGER_BACKEND_URL`    | `/api/rec?id=…`           | 批次详情、标签、每条的判定和原因       |

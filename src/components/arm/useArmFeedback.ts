@@ -15,6 +15,8 @@ export type ArmFeedback = {
   channel: string;
   timestamp: number;
   age_ms: number;
+  position_m?: number[] | null;
+  orientation_rad?: number[] | null;
   control_mode: string | null;
   mode_feedback: string | null;
   arm_status: string | null;
@@ -74,6 +76,14 @@ async function read(side: ArmSide, signal: AbortSignal): Promise<Reading> {
   }
   if (!valid(data, side))
     return { side, error: "关节反馈不完整或与所选机械臂不符" };
+  // 旧版服务无位姿字段。位姿不齐时保留关节反馈，整组位姿留空。
+  if (
+    ![data.position_m, data.orientation_rad].every(
+      (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite),
+    )
+  ) {
+    data.position_m = data.orientation_rad = null;
+  }
   return { side, feedback: data };
 }
 

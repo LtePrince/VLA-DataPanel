@@ -1,10 +1,9 @@
 import { ChevronDown } from "lucide-react";
 import { usePreference } from "@/components/settings/preferences";
-import { asAngle, asLength, type ArmSample } from "./samples";
 import type { Joint } from "./useArmFeedback";
 import styles from "./ArmStatus.module.css";
 
-export function JointTable({
+function JointTable({
   side,
   joints,
   live = false,
@@ -56,45 +55,22 @@ export function JointTable({
   );
 }
 
-export function JointDetails({ arm }: { arm: ArmSample }) {
-  const radians = usePreference("angle") === "rad";
-  const metres = usePreference("length") === "m";
-  const unit = radians ? "rad" : "°";
-  const joints = arm.joints.角度.map((angle, i) => ({
-    index: i + 1,
-    position_rad: (angle * Math.PI) / 180,
-    velocity_rad_s: (arm.joints.速度[i] * Math.PI) / 180,
-    torque_nm: arm.joints.力矩[i],
-    enabled: arm.enabled[i],
-  }));
-
+export function JointDetails({
+  joints,
+  side,
+  live,
+}: {
+  joints: Joint[];
+  side: string;
+  live: boolean;
+}) {
   return (
-    <details className={styles.detail}>
+    <details className={`panel ${styles.detail}`} open={live}>
       <summary>
         驱动与关节详情
         <ChevronDown size={16} />
       </summary>
-      <JointTable side={arm.side} joints={joints} />
-      <dl className={styles.more}>
-        <div>
-          <dt>末端位置 X / Y / Z ({metres ? "m" : "mm"})</dt>
-          <dd>
-            {arm.positions.map((value) => asLength(value, metres)).join(" / ")}
-          </dd>
-        </div>
-        <div>
-          <dt>末端姿态 Rx / Ry / Rz ({unit})</dt>
-          <dd>
-            {arm.rotations.map((value) => asAngle(value, radians)).join(" / ")}
-          </dd>
-        </div>
-        {arm.lock && (
-          <div>
-            <dt>持锁主机</dt>
-            <dd>{arm.lock.host}</dd>
-          </div>
-        )}
-      </dl>
+      <JointTable side={side} joints={joints} live={live} />
     </details>
   );
 }

@@ -30,6 +30,8 @@ const mock = createServer((req, res) => {
       error_code: 0,
       lock_held: left ? true : null,
       lock_pid: left ? 11032 : null,
+      position_m: left ? [-0.125, -0.055112, 0.467377] : null,
+      orientation_rad: left ? [-Math.PI / 3, 0, Math.PI / 4] : null,
       joints: Array.from({ length: mode === "partial" ? 6 : 7 }, (_, i) => ({
         index: i + 1,
         position_rad: ((left ? 1 : -1) * Math.PI) / 2 + i / 100,
@@ -75,9 +77,22 @@ test("实测按当前侧轮询，切臂清空，断线重试，缺失字段不�
   await page.goto("/");
   const main = page.getByRole("main");
   const table = page.getByRole("table");
+  const pose = page.getByRole("region", { name: "位置姿态" });
+  const scene = page.getByRole("region", { name: "机械臂三维视图" });
   await expect(page.getByRole("button", { name: "实时只读" })).toBeVisible();
   await expect(main).toContainText("NERO · 左臂（从臂）");
   await expect(main).not.toContainText(/NERO-01|固件|夹爪/);
+  await expect(scene).toBeVisible();
+  for (const value of [
+    "-125.000",
+    "-55.112",
+    "467.377",
+    "-60.000",
+    "0.000",
+    "45.000",
+  ]) {
+    await expect(pose).toContainText(value);
+  }
   await expect(table.getByRole("row")).toHaveCount(8);
   await expect(table.getByRole("row").nth(1).getByRole("cell")).toHaveText([
     "90.00",
@@ -94,7 +109,7 @@ test("实测按当前侧轮询，切臂清空，断线重试，缺失字段不�
   await expect(main).toContainText("NERO · 右臂（主臂）");
   await expect(main).toContainText("CAN 无反馈");
   await expect(main).not.toContainText(
-    /MOVE_J|90\.00|NERO-02|can_nero_left|PID/,
+    /MOVE_J|90\.00|NERO-02|can_nero_left|PID|467\.377/,
   );
   await expect(table).toHaveCount(0);
   mode = "normal";
@@ -105,15 +120,23 @@ test("实测按当前侧轮询，切臂清空，断线重试，缺失字段不�
     "—",
     "—",
   ]);
-  await expect(main.locator("dd").first()).toHaveText("—");
+  await expect(main.locator('dt:has-text("控制锁") + dd')).toHaveText("—");
+  await expect(pose).toContainText("—");
+  await expect(pose).not.toContainText(/467\.377|0\.000/);
   await expect(main).toContainText("MOVE_MIT");
   await page.getByRole("link", { name: "设置" }).click();
   await expect(page.getByRole("button", { name: "演示模式" })).toBeVisible();
   await page.getByRole("button", { name: "弧度 (rad)" }).click();
+  await page.getByRole("button", { name: "米 (m)", exact: true }).click();
   await page.getByRole("link", { name: "机械臂状态" }).click();
   await expect(table).toContainText("1.571");
+  await expect(pose).toContainText("-0.125");
+  await expect(pose).toContainText("-1.047");
+  await expect(pose).toContainText("rad");
   for (const width of [375, 320]) {
     await page.setViewportSize({ width, height: 800 });
+    await expect(scene).toBeVisible();
+    await expect(pose).toBeVisible();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);

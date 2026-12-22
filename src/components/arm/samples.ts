@@ -1,3 +1,5 @@
+import type { ArmFeedback } from "./useArmFeedback";
+
 // 本地样例。协作锁归属与控制器反馈来自不同来源，互不推导。
 const common = {
   controlMode: "CAN_CTRL",
@@ -50,8 +52,29 @@ export const samples = [
 ];
 
 export type ArmSample = (typeof samples)[number];
-export function asAngle(value: number, radians: boolean) {
-  return radians ? ((value * Math.PI) / 180).toFixed(3) : value.toFixed(2);
+export type Readings = Omit<ArmFeedback, "timestamp" | "side" | "channel">;
+
+export function sampleReadings(arm: ArmSample): Readings {
+  return {
+    joints: arm.joints.角度.map((angle, i) => ({
+      index: i + 1,
+      position_rad: (angle * Math.PI) / 180,
+      velocity_rad_s: (arm.joints.速度[i] * Math.PI) / 180,
+      torque_nm: arm.joints.力矩[i],
+      enabled: arm.enabled[i],
+    })),
+    position_m: arm.positions.map((mm) => mm / 1000),
+    orientation_rad: arm.rotations.map((deg) => (deg * Math.PI) / 180),
+    age_ms: arm.ageMs,
+    arm_status: arm.armStatus,
+    control_mode: arm.controlMode,
+    mode_feedback: arm.modeFeedback,
+    motion_status: arm.motionStatus,
+    teach_status: arm.teaching,
+    error_code: parseInt(arm.errorCode, 16),
+    lock_held: !!arm.lock,
+    lock_pid: arm.lock?.pid ?? null,
+  };
 }
 export function asLength(value: number, metres: boolean) {
   return metres ? (value / 1000).toFixed(4) : value.toFixed(1);

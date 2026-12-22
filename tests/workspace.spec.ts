@@ -43,9 +43,28 @@ for (const width of [1280, 375]) {
     await expect(main).toContainText("MOVE_MIT");
     await expect(main).toContainText(/42\.6\s*mm/);
     await expect(main).not.toContainText(/NERO-02|MOVE_J|can_nero_right/);
-    await expect(page.getByText("J1", { exact: true })).toBeHidden();
-    await page.getByText("驱动与关节详情").click();
+    const scene = page.getByRole("region", { name: "机械臂三维视图" });
+    const pose = page.getByRole("region", { name: "位置姿态" });
+    for (const name of ["位置姿态", "关节角度", "运动状态"]) {
+      await expect(
+        main.getByRole("heading", { name, level: 2, exact: true }),
+      ).toBeVisible();
+    }
+    await expect(scene).toBeVisible();
+    await expect(pose).toContainText("326.8");
+    const view = (await scene.boundingBox())!;
+    const card = (await pose.boundingBox())!;
+    if (width === 1280) {
+      expect(view.x + view.width).toBeLessThanOrEqual(card.x);
+    } else {
+      expect(view.y + view.height).toBeLessThanOrEqual(card.y);
+    }
+    await expect(
+      main.getByText("J1", { exact: true }).filter({ visible: true }),
+    ).toHaveCount(1);
     const leftTable = page.getByRole("table", { name: "左臂关节反馈" });
+    await expect(leftTable).toBeHidden();
+    await page.getByText("驱动与关节详情").click();
     await expect(leftTable.getByRole("row")).toHaveCount(8);
     await expect(main).toContainText("can_nero_left");
     await expect(main).toContainText("VLA-DataCenter NERO");
@@ -55,6 +74,8 @@ for (const width of [1280, 375]) {
     await expect(left).toHaveAttribute("aria-pressed", "false");
     await expect(main).toContainText("NERO-02");
     await expect(main).toContainText("can_nero_right");
+    await expect(pose).toContainText("380.6");
+    await expect(pose).not.toContainText("326.8");
     await expect(main).toContainText("空闲");
     await expect(main).toContainText("MOVE_J");
     await expect(main).toContainText(/28\.5\s*mm/);
@@ -165,8 +186,10 @@ test("显示设置保留到刷新后并能恢复默认值", async ({ page }) => 
   await page.getByRole("link", { name: "机械臂状态" }).click();
   await expect(page.locator("time")).toContainText("UTC");
   await page.getByText("驱动与关节详情").click();
-  await expect(page.getByText("0.567", { exact: true })).toBeVisible();
-  await expect(page.getByText(/0.3268 /)).toBeVisible();
+  await expect(page.getByRole("table")).toContainText("0.567");
+  await expect(page.getByRole("region", { name: "位置姿态" })).toContainText(
+    "0.3268",
+  );
   await page.getByRole("link", { name: "设置" }).click();
   await page.getByRole("button", { name: "恢复默认设置" }).click();
   await page.getByRole("link", { name: "机械臂状态" }).click();

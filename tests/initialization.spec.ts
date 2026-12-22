@@ -82,9 +82,16 @@ for (const width of [1280, 375]) {
       expect(
         await link.locator("span").evaluate((el) => el.getClientRects().length),
       ).toBe(1);
-      await expect(
-        page.locator("main img, main canvas, main svg polyline"),
-      ).toHaveCount(0);
+      const scene = page.getByRole("region", { name: "机械臂三维视图" });
+      if (path === "/") {
+        // 浏览器不支持 WebGL 时容器显示提示，仍可查看设备读数。
+        await expect(scene).toBeVisible();
+      } else {
+        await expect(scene).toHaveCount(0);
+        await expect(
+          page.locator("main img, main canvas, main svg polyline"),
+        ).toHaveCount(0);
+      }
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBeLessThanOrEqual(width);
