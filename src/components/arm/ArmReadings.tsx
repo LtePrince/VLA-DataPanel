@@ -7,6 +7,7 @@ import {
   Orbit,
 } from "lucide-react";
 import { usePreference } from "@/components/settings/preferences";
+import { controlLabel } from "./control";
 import { asLength, type ArmSample, type Readings } from "./samples";
 import styles from "./ArmStatus.module.css";
 
@@ -143,7 +144,7 @@ export function ArmReadings({
         <dl className={styles.state}>
           <div>
             <dt>控制模式</dt>
-            <dd>{arm.control_mode ?? "—"}</dd>
+            <dd>{controlLabel(arm.control_mode)}</dd>
           </div>
           <div>
             <dt>运动模式</dt>

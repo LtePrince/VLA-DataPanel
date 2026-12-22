@@ -15,7 +15,7 @@ const headers = { Origin: origin };
 const accepted = { session: null, confirmed: true };
 const revision = "a".repeat(64);
 const requests: { path: string; body: unknown }[] = [];
-let mode: "ok" | "busy" | "invalid" | "redirect" = "ok";
+let mode: "ok" | "busy" | "invalid" | "redirect" | "mismatch" = "ok";
 
 const mock = createServer(async (req, res) => {
   let raw = "";
@@ -35,7 +35,14 @@ const mock = createServer(async (req, res) => {
   else if (mode === "redirect")
     res.writeHead(307, { Location: "/other" }).end();
   else if (mode === "invalid") res.end("invalid");
-  else res.end(JSON.stringify({ msg: "已受理" }));
+  else if (mode === "mismatch")
+    res.end(
+      JSON.stringify({ control_mode: "CAN_CTRL", mode_feedback: "MOVE_MIT" }),
+    );
+  else if (req.url?.endsWith("/mode")) {
+    const { control_mode, mode_feedback } = JSON.parse(raw);
+    res.end(JSON.stringify({ control_mode, mode_feedback }));
+  } else res.end(JSON.stringify({ msg: "已受理" }));
 });
 
 test.beforeAll(async () => {
@@ -148,6 +155,88 @@ test("保留 DataCenter 业务失败，不跟随重定向、不重试", async ({
   mode = "invalid";
   expect((await submit()).status()).toBe(502);
   expect(requests).toHaveLength(3);
+});
+
+const switchMode = {
+  expected_control_mode: "CAN_CTRL",
+  expected_mode_feedback: "MOVE_MIT",
+  control_mode: "ETHERNET_CONTROL_MODE",
+  mode_feedback: "MOVE_J",
+  speed_percent: 45,
+  confirmed: true,
+};
+
+test("控制面板转发仅接受两侧白名单、同源、人工确认的完整模式请求", async ({
+  request,
+}) => {
+  const path = "/api/arms/right/mode";
+  expect((await request.get(path)).status()).toBe(405);
+  expect((await request.post(path, { data: switchMode })).status()).toBe(403);
+  for (const invalid of [
+    { Origin: "https://example.org" },
+    { ...headers, "Sec-Fetch-Site": "cross-site" },
+  ]) {
+    expect(
+      (
+        await request.post(path, { headers: invalid, data: switchMode })
+      ).status(),
+    ).toBe(403);
+  }
+  for (const url of ["/api/arms/can0/mode", path + "?side=left"]) {
+    expect(
+      (await request.post(url, { headers, data: switchMode })).status(),
+    ).toBe(400);
+  }
+  for (const malformed of [
+    { confirmed: false },
+    { confirmed: 1 },
+    { extra: "unexpected" },
+    { expected_control_mode: "WEB_MODE" },
+    { expected_mode_feedback: "MOVE_P" },
+    { control_mode: "CAN_CTRL", mode_feedback: "MOVE_MIT" },
+    { control_mode: "WEB_MODE" },
+    { mode_feedback: "MOVE_L" },
+    { speed_percent: 0 },
+    { speed_percent: 101 },
+    { speed_percent: 1.5 },
+  ]) {
+    const res = await request.post(path, {
+      headers,
+      data: { ...switchMode, ...malformed },
+    });
+    expect(res.status()).toBe(400);
+  }
+  expect(requests).toEqual([]);
+});
+
+test("右臂切换仅转发一次，过滤凭证并拒绝重定向", async ({ request }) => {
+  const path = "/api/arms/right/mode";
+  const submit = () =>
+    request.post(path, {
+      headers: {
+        ...headers,
+        Cookie: "client=private",
+        Authorization: "Bearer ignored",
+      },
+      data: switchMode,
+    });
+  const result = await submit();
+  expect(result.status()).toBe(200);
+  expect(result.headers()["cache-control"]).toContain("no-store");
+  expect(result.headers()["set-cookie"]).toBeUndefined();
+  expect(await result.json()).toMatchObject({
+    control_mode: "ETHERNET_CONTROL_MODE",
+    mode_feedback: "MOVE_J",
+  });
+  mode = "busy";
+  expect((await submit()).status()).toBe(409);
+  mode = "redirect";
+  expect((await submit()).status()).toBe(502);
+  mode = "mismatch";
+  expect((await submit()).status()).toBe(502);
+  expect(requests).toEqual(
+    Array(4).fill({ path: "POST " + path, body: switchMode }),
+  );
 });
 
 test("双臂空闲才能启动影子，双臂归属本服务且三路就绪才能采集，停止不受锁状态限制", () => {

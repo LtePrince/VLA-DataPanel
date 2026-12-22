@@ -27,6 +27,8 @@ export type ArmFeedback = {
   position_m?: number[] | null;
   orientation_rad?: number[] | null;
   control_mode: string | null;
+  startup_issue?: string | null;
+  mode_issue?: string | null;
   mode_feedback: string | null;
   arm_status: string | null;
   motion_status: string | null;
@@ -37,7 +39,7 @@ export type ArmFeedback = {
   joints: Joint[];
 };
 
-type Reading = { side: ArmSide; feedback?: ArmFeedback; error?: string };
+export type Reading = { side: ArmSide; feedback?: ArmFeedback; error?: string };
 
 function valid(data: ArmFeedback, side: ArmSide) {
   return (
@@ -70,7 +72,10 @@ function valid(data: ArmFeedback, side: ArmSide) {
   );
 }
 
-async function read(side: ArmSide, signal: AbortSignal): Promise<Reading> {
+export async function readArm(
+  side: ArmSide,
+  signal: AbortSignal,
+): Promise<Reading> {
   const response = await fetch(armApi.joints(side), {
     signal: AbortSignal.any([signal, AbortSignal.timeout(2000)]),
     cache: "no-store",
@@ -109,7 +114,7 @@ export function useArmFeedback() {
     let controller: AbortController;
 
     async function poll(signal: AbortSignal) {
-      const next = await read(side, signal).catch(() => ({
+      const next = await readArm(side, signal).catch(() => ({
         side,
         error: "关节反馈请求失败或超时",
       }));

@@ -23,6 +23,7 @@ import { useDraft } from "./useDraft";
 import { useCollector } from "./useCollector";
 import { CollectorDialog, type DialogKind } from "./CollectorDialog";
 import { CameraGrid } from "./CameraGrid";
+import { ControlPanel } from "./ControlPanel";
 import styles from "./Collector.module.css";
 
 const shadowModes = {
@@ -83,6 +84,9 @@ function DemoBatches() {
 export function CaptureWorkspace() {
   const {
     state,
+    pair,
+    changeMode,
+    reasonFor,
     live,
     offline,
     notice,
@@ -114,7 +118,7 @@ export function CaptureWorkspace() {
       if (state.shadow.state !== "off") return "请先关闭影子模式";
       return blockedReason(state, "return_home");
     }
-    return blockedReason(state, action);
+    return reasonFor(action);
   }
   function request(action: CollectorAction | "edit") {
     if (!state || pending || (action !== "edit" && reason(action))) return;
@@ -145,13 +149,8 @@ export function CaptureWorkspace() {
     (dialog.session !== state?.session || dialog.shadow !== state?.shadow.state
       ? "现场状态已变化，请关闭后重新核对"
       : reason(dialog.kind));
-  const locked =
-    state &&
-    [state.control.left, state.control.right].some(
-      (arm) => arm.held !== false && !arm.owned,
-    );
   const shadowHint =
-    locked && shadowState === "off"
+    state && !pending && shadowState === "off"
       ? reason(shadow.action)
       : state?.shadow.busy || state?.shadow.state === "error"
         ? state.shadow.msg
@@ -183,6 +182,13 @@ export function CaptureWorkspace() {
           {warning}
         </p>
       )}
+      <ControlPanel
+        pair={pair}
+        state={state}
+        pending={pending}
+        live={live}
+        onApply={changeMode}
+      />
       <div className={styles.workspace}>
         <section aria-label="采集控制" className={`panel ${styles.console}`}>
           <section>

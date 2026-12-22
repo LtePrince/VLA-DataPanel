@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import type { ArmSide } from "../src/lib/api/routes";
 import type { CollectorState } from "../src/lib/collector";
 
 test.use({ baseURL: "http://127.0.0.1:3217" });
@@ -28,6 +29,59 @@ let occupied = false;
 let ready = true;
 let refuse = false;
 let polls = 0;
+
+function readyArm() {
+  return {
+    control_mode: "CAN_CTRL",
+    mode_feedback: "MOVE_MIT",
+    j1: 0,
+    age: 3,
+    online: true,
+  };
+}
+const arms = { left: readyArm(), right: readyArm() };
+
+function feedback(side: ArmSide) {
+  const arm = arms[side];
+  const lock = snapshot().control[side];
+  return {
+    side,
+    channel: "can_nero_" + side,
+    timestamp: (Date.now() - arm.age) / 1000,
+    age_ms: arm.age,
+    control_mode: arm.control_mode,
+    mode_feedback: arm.mode_feedback,
+    arm_status: "NORMAL",
+    motion_status: "REACH_TARGET_POS_SUCCESSFULLY",
+    teach_status: "DISABLED",
+    error_code: 0,
+    lock_held: lock.held,
+    lock_pid: lock.pid,
+    startup_issue:
+      arm.control_mode !== "CAN_CTRL"
+        ? "请切换至 CAN"
+        : arm.mode_feedback !== "MOVE_MIT"
+          ? "请切换至 MOVE_MIT"
+          : null,
+    mode_issue: null,
+    joints: Array.from({ length: 7 }, (_, i) => ({
+      index: i + 1,
+      position_rad: i === 0 ? (arm.j1 * Math.PI) / 180 : 0,
+      velocity_rad_s: 0,
+      torque_nm: 0,
+      enabled: true,
+      flags: {
+        voltage_low: false,
+        motor_overheat: false,
+        overcurrent: false,
+        driver_overheat: false,
+        collision: false,
+        driver_error: false,
+        stall: false,
+      },
+    })),
+  };
+}
 
 function snapshot(): CollectorState {
   const shadow = shadowState === "on";
@@ -78,11 +132,25 @@ const mock = createServer(async (req, res) => {
   }
 
   res.setHeader("Content-Type", "application/json");
+  const armPath = /^\/api\/arms\/(left|right)\/(joints|mode)$/.exec(path);
+  const side = armPath?.[1] as ArmSide | undefined;
+  if (req.method === "GET" && side && armPath?.[2] === "joints") {
+    if (!arms[side].online)
+      res.writeHead(503).end(JSON.stringify({ detail: "模拟关节反馈中断" }));
+    else res.end(JSON.stringify(feedback(side)));
+    return;
+  }
   if (req.method === "POST") {
     let raw = "";
     for await (const chunk of req) raw += chunk;
     const body = JSON.parse(raw || "{}");
     writes.push({ path, body });
+    if (side && armPath?.[2] === "mode") {
+      const { control_mode, mode_feedback } = body;
+      Object.assign(arms[side], { control_mode, mode_feedback });
+      res.end(JSON.stringify({ control_mode, mode_feedback }));
+      return;
+    }
     if (path.startsWith("/api/collection/actions/")) {
       if (refuse) {
         res.writeHead(409).end(JSON.stringify({ detail: "模拟采集台繁忙" }));
@@ -128,6 +196,8 @@ test.beforeAll(async () => {
   await once(mock.listen(3218, "127.0.0.1"), "listening");
 });
 test.beforeEach(async ({ page }) => {
+  arms.left = readyArm();
+  arms.right = readyArm();
   current = preset;
   shadowState = "off";
   recording = offline = refuse = occupied = false;
@@ -156,6 +226,15 @@ test.afterAll(async () => {
 
 function button(page: Page, name: string) {
   return page.getByRole("button", { name, exact: true });
+}
+
+function modeButton(page: Page, side: ArmSide, name: string) {
+  return page
+    .getByRole("region", { name: "控制面板" })
+    .getByRole("group", {
+      name: side === "left" ? "左臂（从臂）" : "右臂（主臂）",
+    })
+    .getByRole("button", { name, exact: true });
 }
 
 function shadowLight(page: Page, label: string) {
@@ -358,4 +437,189 @@ test("外部占锁禁用影子与回 HOME，画面未就绪时不能采集", asy
   ready = true;
   await expect(button(page, "开始采集")).toBeEnabled();
   expect(writes).toEqual([]);
+});
+
+test("状态页显示 WEB_MODE，关节接口保留原始控制来源", async ({
+  page,
+  request,
+}) => {
+  arms.left.control_mode = "ETHERNET_CONTROL_MODE";
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const state = page.getByRole("region", { name: "运动状态" });
+  await expect(state.locator('dt:has-text("控制模式") + dd')).toHaveText(
+    "WEB_MODE",
+  );
+  await expect(state).not.toContainText("ETHERNET_CONTROL_MODE");
+  const response = await request.get("/api/arms/left/joints");
+  expect((await response.json()).control_mode).toBe("ETHERNET_CONTROL_MODE");
+  await button(page, "右臂（主臂）").click();
+  await expect(state.locator('dt:has-text("控制模式") + dd')).toHaveText(
+    "CAN_CTRL",
+  );
+  expect(writes).toEqual([]);
+});
+
+test("控制面板只对选中臂提交一次已确认的组合切换，切换后不自动启动", async ({
+  page,
+}) => {
+  arms.left.control_mode = "ETHERNET_CONTROL_MODE";
+  arms.left.mode_feedback = "MOVE_J";
+  await openCollection(page, 375);
+  const panel = page.getByRole("region", { name: "控制面板" });
+  const controls = page.getByRole("region", { name: "采集控制" });
+  await expect(panel).toBeVisible();
+  const bounds = await panel.boundingBox();
+  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(
+    (await controls.boundingBox())!.y,
+  );
+  await expect(modeButton(page, "left", "WEB")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(modeButton(page, "left", "MOVE_J")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(button(page, "回 HOME")).toBeDisabled();
+  await expect(button(page, "开始影子模式")).toBeDisabled();
+  await modeButton(page, "left", "CAN").click();
+  const dialog = page.getByRole("dialog", { name: /左臂（从臂）/ });
+  await dialog.getByRole("button", { name: "MOVE_MIT", exact: true }).click();
+  await expect(button(page, "确认切换")).toBeDisabled();
+  await dialog.getByRole("checkbox").check();
+  expect(writes).toEqual([]);
+  const reply = page.waitForResponse(
+    (res) =>
+      res.request().method() === "POST" &&
+      res.url().endsWith("/api/arms/left/mode"),
+  );
+  await button(page, "确认切换").click();
+  expect((await reply).status()).toBe(200);
+  await expect(dialog).toBeHidden();
+  await expect(modeButton(page, "left", "CAN")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(modeButton(page, "left", "MOVE_MIT")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(button(page, "开始影子模式")).toBeEnabled();
+  await expect(button(page, "回 HOME")).toBeEnabled();
+  expect(writes).toEqual([
+    {
+      path: "/api/arms/left/mode",
+      body: {
+        expected_control_mode: "ETHERNET_CONTROL_MODE",
+        expected_mode_feedback: "MOVE_J",
+        control_mode: "CAN_CTRL",
+        mode_feedback: "MOVE_MIT",
+        speed_percent: 50,
+        confirmed: true,
+      },
+    },
+  ]);
+});
+
+test("右臂取消切换不发指令，人工确认期间控制来源变化后禁用提交", async ({
+  page,
+}) => {
+  await openCollection(page);
+  await modeButton(page, "right", "WEB").click();
+  const dialog = page.getByRole("dialog", { name: /右臂（主臂）/ });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await modeButton(page, "right", "MOVE_J").click();
+  await dialog.getByRole("checkbox").check();
+  await expect(button(page, "确认切换")).toBeEnabled();
+  arms.right.control_mode = "ETHERNET_CONTROL_MODE";
+  await expect(button(page, "确认切换")).toBeDisabled();
+  arms.right.control_mode = "CAN_CTRL";
+  await page.waitForResponse(
+    async (response) =>
+      response.url().endsWith("/api/arms/right/joints") &&
+      (await response.json()).control_mode === "CAN_CTRL",
+  );
+  await expect(button(page, "确认切换")).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(modeButton(page, "right", "CAN")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(writes).toEqual([]);
+});
+
+test("双臂均须满足 CAN 和 MOVE_MIT，影子模式还需七轴差不超过 3°", async ({
+  page,
+}) => {
+  arms.left.control_mode = "ETHERNET_CONTROL_MODE";
+  await openCollection(page);
+  const home = button(page, "回 HOME");
+  const follow = button(page, "开始影子模式");
+  await expect(modeButton(page, "left", "WEB")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(home).toBeDisabled();
+  await expect(follow).toBeDisabled();
+  await expect(button(page, "关闭预览")).toBeEnabled();
+  await button(page, "设置 HOME 点").click();
+  await expect(page.getByLabel("J1 HOME 角度", { exact: true })).toBeEditable();
+  await page.keyboard.press("Escape");
+  arms.left.control_mode = "CAN_CTRL";
+  arms.right.mode_feedback = "MOVE_J";
+  await expect(modeButton(page, "right", "MOVE_J")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(home).toBeDisabled();
+  await expect(follow).toBeDisabled();
+  arms.right.mode_feedback = "MOVE_MIT";
+  arms.left.j1 = 3.01;
+  await expect(home).toBeEnabled();
+  await expect(follow).toBeDisabled();
+  arms.left.j1 = 3;
+  await expect(follow).toBeEnabled();
+  arms.right.age = 151;
+  await expect(follow).toBeDisabled();
+  await expect(home).toBeDisabled();
+  arms.right.age = 2;
+  await expect(follow).toBeEnabled();
+  expect(writes).toEqual([]);
+});
+
+test("确认开启影子过程中控制来源变化，确认按钮立即失效", async ({ page }) => {
+  await openCollection(page);
+  await button(page, "开始影子模式").click();
+  const confirm = button(page, "确认开启");
+  await expect(confirm).toBeEnabled();
+  arms.right.control_mode = "ETHERNET_CONTROL_MODE";
+  await expect(confirm).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(button(page, "回 HOME")).toBeDisabled();
+  expect(writes).toEqual([]);
+});
+
+test("丢失单臂反馈禁止启动录制和回位，保留停止录制与停止影子", async ({
+  page,
+}) => {
+  shadowState = "on";
+  recording = true;
+  arms.left.online = false;
+  await openCollection(page);
+  await expect(page.getByRole("main")).toContainText("模拟关节反馈中断");
+  await confirmAction(page, "停止采集", "确认停止");
+  await expect(button(page, "停止影子模式")).toBeEnabled();
+  await expect(button(page, "开始采集")).toBeDisabled();
+  await expect(button(page, "回 HOME")).toBeDisabled();
+  arms.left.online = true;
+  await expect(button(page, "开始采集")).toBeEnabled();
+  arms.right.mode_feedback = "MOVE_J";
+  await expect(button(page, "开始采集")).toBeDisabled();
+  await confirmAction(page, "停止影子模式", "确认停止");
+  expect(writes.map((w) => w.path)).toEqual([
+    "/api/collection/actions/stop",
+    "/api/collection/actions/shadow_off",
+  ]);
 });

@@ -1,6 +1,10 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { LiveArmContext } from "@/components/arm/LiveArmContext";
-import { collectorApi } from "@/lib/api/routes";
+import { usePairFeedback } from "@/components/arm/usePairFeedback";
+import { startupBlock } from "@/components/arm/control";
+import { armApi, collectorApi, type ArmSide } from "@/lib/api/routes";
+import type { Mode, ModeRequest } from "@/lib/armMode";
+import { samples, sampleReadings } from "@/components/arm/samples";
 import {
   blockedReason,
   isCollectorState,
@@ -161,11 +165,55 @@ export function getHome(signal: AbortSignal) {
   ).then(checkHome);
 }
 
+const initialMode: Mode = {
+  control_mode: "CAN_CTRL",
+  mode_feedback: "MOVE_MIT",
+};
+
+function demoReading(
+  side: ArmSide,
+  mode: Mode,
+  lock: CollectorState["control"]["left"],
+) {
+  const sample = samples[side === "left" ? 0 : 1];
+  return {
+    side,
+    feedback: {
+      ...sampleReadings(sample),
+      side,
+      channel: sample.channel,
+      timestamp: 0,
+      joints: sampleReadings(samples[0]).joints,
+      ...mode,
+      lock_held: lock.held,
+      lock_pid: lock.pid,
+      arm_status: "NORMAL",
+      teach_status: "DISABLED",
+      mode_issue: null,
+      startup_issue:
+        mode.control_mode !== "CAN_CTRL"
+          ? "请切换至 CAN"
+          : mode.mode_feedback !== "MOVE_MIT"
+            ? "请切换至 MOVE_MIT"
+            : null,
+    },
+  };
+}
+
 export function useCollector() {
   const live = useContext(LiveArmContext);
+  const { pair: measured, refresh } = usePairFeedback(live);
+  const [modes, setModes] = useState({ left: initialMode, right: initialMode });
   const [state, setState] = useState<CollectorState | undefined>(
     live ? undefined : demo,
   );
+  const pair =
+    live || !state
+      ? measured
+      : {
+          left: demoReading("left", modes.left, state.control.left),
+          right: demoReading("right", modes.right, state.control.right),
+        };
   const [offline, setOffline] = useState("");
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
@@ -235,6 +283,11 @@ export function useCollector() {
     return () => clearInterval(timer);
   }, [simulated]);
 
+  function reasonFor(action: CollectorAction) {
+    if (!state) return "等待数据中心连接";
+    return blockedReason(state, action) ?? startupBlock(pair, state, action);
+  }
+
   async function execute(
     action: CollectorAction,
     confirmed: boolean,
@@ -244,7 +297,7 @@ export function useCollector() {
       !state ||
       pending ||
       revision !== actionId.current ||
-      blockedReason(state, action) ||
+      reasonFor(action) ||
       (needsConfirmation(state, action) && !confirmed)
     )
       return;
@@ -277,6 +330,31 @@ export function useCollector() {
     }
   }
 
+  async function changeMode(side: ArmSide, input: ModeRequest) {
+    const { control_mode, mode_feedback } = input;
+    if (!live) {
+      setModes((prev) => ({
+        ...prev,
+        [side]: { control_mode, mode_feedback },
+      }));
+      return;
+    }
+    try {
+      const result = await json(
+        armApi.mode(side),
+        AbortSignal.timeout(6500),
+        input,
+      );
+      if (
+        result?.control_mode !== control_mode ||
+        result?.mode_feedback !== mode_feedback
+      )
+        throw new Error("未收到匹配的反馈，请核对现场状态");
+    } finally {
+      refresh();
+    }
+  }
+
   async function saveHome(angles: Angles, source: HomeSnapshot) {
     if (!live) {
       const current = { ...angles, name: "manual", label: "自定义 HOME" };
@@ -294,6 +372,9 @@ export function useCollector() {
 
   return {
     state,
+    pair,
+    changeMode,
+    reasonFor,
     live,
     pending,
     offline,
