@@ -139,7 +139,7 @@ export function CaptureWorkspace() {
     const why = action === "edit" && state && !pending ? null : reason(action);
     return {
       disabled: !!why,
-      title: action === "start" ? undefined : (why ?? undefined),
+      title: action === "start" && !following ? undefined : (why ?? undefined),
       onClick: () => request(action),
     };
   }
@@ -150,13 +150,9 @@ export function CaptureWorkspace() {
       ? "现场状态已变化，请关闭后重新核对"
       : reason(dialog.kind));
   const shadowHint =
-    state && !pending && shadowState === "off"
-      ? reason(shadow.action)
-      : state?.shadow.busy || state?.shadow.state === "error"
-        ? state.shadow.msg
-        : null;
-  const recordHint =
-    following && !recording && !pending ? reason("start") : null;
+    state?.shadow.busy || state?.shadow.state === "error"
+      ? state.shadow.msg
+      : null;
   return (
     <>
       <header className={styles.header}>
@@ -273,11 +269,6 @@ export function CaptureWorkspace() {
               )}
               {saving ? "正在保存" : recording ? "停止采集" : "开始采集"}
             </button>
-            {recordHint &&
-              recordHint !== warning &&
-              recordHint !== shadowHint && (
-                <p className={styles.hint}>{recordHint}</p>
-              )}
             {state?.session && (
               <p className={styles.hint}>会话 {state.session}</p>
             )}

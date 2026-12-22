@@ -41,6 +41,7 @@ const sampleHome: HomePoint = {
 const free = { held: false, pid: null, owned: false };
 const demo: CollectorState = {
   session: null,
+  sdk_auto_motion_mode: false,
   state: "idle",
   text: "空闲",
   ep: 0,

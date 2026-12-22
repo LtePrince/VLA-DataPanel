@@ -29,6 +29,7 @@ let occupied = false;
 let ready = true;
 let refuse = false;
 let polls = 0;
+let autoMode: boolean | undefined;
 
 function readyArm() {
   return {
@@ -87,6 +88,7 @@ function snapshot(): CollectorState {
   const shadow = shadowState === "on";
   return {
     session: recording ? "session-ui" : null,
+    sdk_auto_motion_mode: autoMode,
     state: recording ? "recording" : "idle",
     text: recording ? "正在录制" : "空闲",
     ep: recording ? 1 : 0,
@@ -196,6 +198,7 @@ test.beforeAll(async () => {
   await once(mock.listen(3218, "127.0.0.1"), "listening");
 });
 test.beforeEach(async ({ page }) => {
+  autoMode = false;
   arms.left = readyArm();
   arms.right = readyArm();
   current = preset;
@@ -459,6 +462,24 @@ test("状态页显示 WEB_MODE，关节接口保留原始控制来源", async ({
   expect(writes).toEqual([]);
 });
 
+test("双臂共用 SDK 自动切换配置，只读展示并区分未知状态", async ({ page }) => {
+  await openCollection(page, 375);
+  const panel = page.getByRole("region", { name: "控制面板" });
+  const setting = panel.getByRole("img", { name: /SDK 自动切换运动模式/ });
+  await expect(panel).not.toContainText(
+    /自动切换|启动条件|模式就绪|False|True/,
+  );
+  await expect(setting).toHaveAccessibleName(/关闭 .*False/);
+  await expect(panel.getByRole("switch")).toHaveCount(0);
+  autoMode = true;
+  await expect(setting).toHaveAccessibleName(/开启 .*True/);
+  autoMode = undefined;
+  await expect(setting).toHaveAccessibleName(/未知/);
+  autoMode = false;
+  await expect(setting).toHaveAccessibleName(/关闭 .*False/);
+  expect(writes).toEqual([]);
+});
+
 test("切换弹窗的风险提示和勾选说明各占一行且未溢出", async ({ page }) => {
   await openCollection(page);
   await modeButton(page, "left", "MOVE_J").click();
@@ -601,6 +622,8 @@ test("双臂均须满足 CAN 和 MOVE_MIT，影子模式还需七轴差不超过
   await expect(follow).toBeDisabled();
   arms.right.mode_feedback = "MOVE_MIT";
   arms.left.j1 = 3.01;
+  await expect(follow).toHaveAttribute("title", /J1 相差 3.01°/);
+  await expect(page.getByRole("main")).not.toContainText("J1 相差");
   await expect(home).toBeEnabled();
   await expect(follow).toBeDisabled();
   arms.left.j1 = 3;
@@ -632,7 +655,9 @@ test("丢失单臂反馈禁止启动录制和回位，保留停止录制与停�
   recording = true;
   arms.left.online = false;
   await openCollection(page);
-  await expect(page.getByRole("main")).toContainText("模拟关节反馈中断");
+  await expect(
+    page.getByRole("img", { name: "模拟关节反馈中断" }),
+  ).toBeVisible();
   await confirmAction(page, "停止采集", "确认停止");
   await expect(button(page, "停止影子模式")).toBeEnabled();
   await expect(button(page, "开始采集")).toBeDisabled();

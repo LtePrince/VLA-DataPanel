@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { SlidersHorizontal, TriangleAlert } from "lucide-react";
+import { Repeat2, SlidersHorizontal, TriangleAlert } from "lucide-react";
 import {
   armIssue,
   armNames,
@@ -80,6 +80,15 @@ function Modes({
 
 export function ControlPanel({ pair, state, live, pending, onApply }: Props) {
   const [selection, setSelection] = useState<Selection>();
+  const autoMode = state?.sdk_auto_motion_mode;
+  const sdkLabel =
+    "SDK 自动切换运动模式 · " +
+    (autoMode === undefined
+      ? "未知"
+      : autoMode
+        ? "开启 (True)"
+        : "关闭 (False)") +
+    " · 只读";
   return (
     <section className={`panel ${styles.panel}`} aria-label="控制面板">
       <header className={styles.heading}>
@@ -87,7 +96,15 @@ export function ControlPanel({ pair, state, live, pending, onApply }: Props) {
           <SlidersHorizontal size={17} />
           控制面板
         </h2>
-        <span>启动条件 · 双臂 CAN + MOVE_MIT</span>
+        <span
+          className={styles.sdk}
+          role="img"
+          aria-label={sdkLabel}
+          title={sdkLabel}
+          data-enabled={autoMode ?? "unknown"}
+        >
+          <Repeat2 size={17} aria-hidden="true" />
+        </span>
       </header>
       <div className={styles.arms}>
         {armSides.map((side) => {
@@ -98,6 +115,7 @@ export function ControlPanel({ pair, state, live, pending, onApply }: Props) {
             state?.shadow.state === "off" && data?.mode_issue
               ? data.mode_issue
               : armIssue(reading);
+          const status = issue ?? "模式就绪";
           return (
             <div
               className={styles.arm}
@@ -107,9 +125,21 @@ export function ControlPanel({ pair, state, live, pending, onApply }: Props) {
             >
               <div className={styles.name}>
                 <strong>{armNames[side]}</strong>
-                <span data-warn={!!issue} title={blocked || undefined}>
-                  {issue ?? "模式就绪"}
-                </span>
+                <span
+                  className={styles.light}
+                  role="img"
+                  aria-label={status}
+                  title={status}
+                  data-state={
+                    !data
+                      ? reading?.error
+                        ? "error"
+                        : "unknown"
+                      : issue
+                        ? "blocked"
+                        : "ready"
+                  }
+                />
               </div>
               <div className={styles.modes} title={blocked ?? undefined}>
                 <Modes

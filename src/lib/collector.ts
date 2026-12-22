@@ -20,6 +20,7 @@ type ArmControl = {
 
 export type CollectorState = {
   session: string | null;
+  sdk_auto_motion_mode?: boolean;
   state: string;
   text: string;
   ep: number;
@@ -67,6 +68,8 @@ export function isCollectorState(value: unknown): value is CollectorState {
   const { shadow, preview, control } = value;
   return (
     nullableText(value.session) &&
+    (value.sdk_auto_motion_mode === undefined ||
+      typeof value.sdk_auto_motion_mode === "boolean") &&
     typeof value.state === "string" &&
     ["idle", "homing", "recording", "starting", "stopping", "error"].includes(
       value.state,

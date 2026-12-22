@@ -9,17 +9,47 @@
   display: flex;
   align-items: center;
 }
-.heading,
-.arm {
+.arm,
+.heading {
   justify-content: space-between;
   gap: 12px;
 }
 .heading {
   margin-bottom: 13px;
 }
-.heading > span {
+.sdk {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   color: var(--secondary);
-  font-size: 12px;
+}
+.sdk::after {
+  content: "";
+  width: 30px;
+  height: 16px;
+  border-radius: 10px;
+  background: radial-gradient(
+      circle at 8px 50%,
+      currentColor 5px,
+      transparent 5.5px
+    )
+    #25324a;
+}
+.sdk[data-enabled="true"] {
+  color: var(--accent);
+}
+.sdk[data-enabled="true"]::after {
+  background: radial-gradient(
+      circle at 22px 50%,
+      currentColor 5px,
+      transparent 5.5px
+    )
+    #164359;
+}
+.sdk[data-enabled="unknown"]::after {
+  background: transparent;
+  outline: 1px dashed currentColor;
+  outline-offset: -1px;
 }
 .arms {
   display: grid;
@@ -31,22 +61,34 @@
   border-left: 1px solid var(--border);
 }
 .name {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-  overflow-wrap: anywhere;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
 }
 .name strong,
 .target strong {
   font-size: 14px;
   font-weight: 500;
 }
-.name span {
+.light {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
   color: var(--good);
-  font-size: 12px;
+  background: currentColor;
+  box-shadow: 0 0 8px color-mix(in srgb, currentColor 45%, transparent);
 }
-.name span[data-warn="true"] {
+.light[data-state="blocked"] {
   color: #ffca8d;
+}
+.light[data-state="error"] {
+  color: #ff8181;
+}
+.light[data-state="unknown"] {
+  color: var(--secondary);
+  background: transparent;
+  border: 1px dashed;
 }
 .modes {
   gap: 10px;
@@ -114,11 +156,6 @@
     align-items: stretch;
     gap: 8px;
   }
-  .name {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
 }
 @media (max-width: 780px) {
   .arms {
@@ -128,9 +165,6 @@
     border: none;
     padding: 0;
     margin-top: 14px;
-  }
-  .heading > span {
-    font-size: 11px;
   }
   .heading h2 {
     font-size: 14px;
@@ -149,10 +183,6 @@
     padding: 6px 6px;
     font-size: 12px;
     min-width: auto;
-  }
-  .heading {
-    flex-wrap: wrap;
-    gap: 4px;
   }
   .target {
     padding: 10px;
