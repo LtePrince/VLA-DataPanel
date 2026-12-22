@@ -197,6 +197,7 @@ export function JointDetails({
   timestamp?: number;
   onRefresh: () => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const [tab, setTab] = useState(0);
   const utc = usePreference("time") === "utc";
   const motor = useMotorParameters(side);
@@ -205,7 +206,11 @@ export function JointDetails({
   const lastUpdate = tab === 0 ? timestamp : motor.snapshot?.timestamp;
   const pending = tab === 1 && motor.pending;
   return (
-    <details className={`panel ${styles.detail}`} open={live}>
+    <details
+      className={`panel ${styles.detail}`}
+      open={expanded}
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
+    >
       <summary>
         关节与电机详情
         <ChevronDown size={16} />

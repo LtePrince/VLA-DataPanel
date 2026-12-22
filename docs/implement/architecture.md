@@ -28,6 +28,8 @@
 
 ### 关节与电机详情
 
+[JointDetails](../../src/components/arm/JointDetails.tsx) 使用原生 `details` 和 `summary`，通过 `onToggle` 在组件内记录展开状态，初始为折叠。切臂或短暂缺少数据时保留组件状态，页面重新挂载时恢复默认值。
+
 「机械臂状态」复用七轴快照中的 `joints`。基本信息显示 `position_rad`、`velocity_rad_s`、`torque_nm` 和 `bus_voltage_v`。状态区显示 `enabled` 以及 `flags` 中的 `voltage_low`、`motor_overheat`、`driver_overheat` 和 `driver_error`。缺失的读数或标志均保留未知，不能按零值或未触发处理。
 
 「电机状态」由 [useMotorParameters](../../src/components/arm/useMotorParameters.ts) 独立维护。只有点击「刷新」才向同源路由发送空 POST，由 DataCenter 发送固定的 CAN 参数查询帧。响应需通过侧别、通道、时间戳和七轴顺序校验，读数缺失时显示「—」。最后更新时间取该臂本轮最后有效应答的 Unix 秒，按本地或 UTC 偏好显示。页面内按臂保留快照，切臂期间的迟到响应只更新原臂。失败不覆盖上次成功的快照。演示模式仅加载本地样例。

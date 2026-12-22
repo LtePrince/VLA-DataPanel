@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { armApi, type ArmSide } from "../src/lib/api/routes";
@@ -101,6 +101,16 @@ test.afterAll(() => {
   mock.close();
 });
 
+async function expandDetails(page: Page) {
+  const summary = page.locator("summary").filter({ hasText: "关节与电机" });
+  await expect(summary).toBeVisible();
+  await expect(page.getByRole("table")).toBeHidden();
+  await expect(page.getByRole("tab", { name: "电机状态" })).toBeHidden();
+  await summary.click();
+  await expect(page.getByRole("table")).toBeVisible();
+  return summary;
+}
+
 test("关节查询仅允许左右臂同源 GET，禁止参数与缓存", async ({ request }) => {
   const path = armApi.joints("left");
   expect((await request.get("/api/arms/other/joints")).status()).toBe(400);
@@ -158,12 +168,14 @@ test("电机状态只手动读取，按臂保留最后成功时间和读数", as
   const maximums = row(/最大角度/);
   const refresh = main.getByRole("button", { name: "刷新", exact: true });
   await page.goto("/");
+  await expandDetails(page);
   await motors.click();
   await expect(main).not.toContainText("参考值");
   await expect(main).toContainText(/最后更新\s*—/);
   await expect(maximums).toHaveText(Array(7).fill("—"));
   const count = requests.length;
   await expect.poll(() => requests.length).toBeGreaterThan(count + 1);
+  await expect(limits).toBeVisible();
   expect(calls()).toEqual([]);
 
   await refresh.click();
@@ -186,7 +198,7 @@ test("电机状态只手动读取，按臂保留最后成功时间和读数", as
 
   await main.getByRole("button", { name: "右臂（主臂）", exact: true }).click();
   await expect(main).toContainText("can_nero_right");
-  await motors.click();
+  await expect(limits).toBeVisible();
   await expect(main).toContainText(/最后更新\s*—/);
   await expect(maximums).toHaveText(Array(7).fill("—"));
   expect(calls()).toHaveLength(1);
@@ -196,7 +208,7 @@ test("电机状态只手动读取，按臂保留最后成功时间和读数", as
 
   await main.getByRole("button", { name: "左臂（从臂）", exact: true }).click();
   await expect(main).toContainText("can_nero_left");
-  await motors.click();
+  await expect(limits).toBeVisible();
   await expect(main).toContainText(/最后更新\s*12:34:56/);
   await expect(maximums.first()).toHaveText("82.0");
   mode = "parametersOffline";
@@ -234,6 +246,7 @@ test("实测按当前侧轮询，切臂清空，断线重试，缺失字段不�
   ]) {
     await expect(pose).toContainText(value);
   }
+  const summary = await expandDetails(page);
   await expect(table.getByRole("row")).toHaveCount(11);
   await expect(table).not.toContainText(
     /驱动温度|电机温度|总线电流|电机电流|过流|碰撞保护|堵转保护/,
@@ -258,7 +271,12 @@ test("实测按当前侧轮询，切臂清空，断线重试，缺失字段不�
   ).toHaveText(["否", "否", "是", "否", "否", "否", "否"]);
   await expect(main).toContainText("PID 11032");
   await expect(main).toContainText("MOVE_J");
-  await expect.poll(() => requests.length).toBeGreaterThan(1);
+  await summary.click();
+  const count = requests.length;
+  await expect.poll(() => requests.length).toBeGreaterThan(count + 1);
+  await expect(table).toBeHidden();
+  await summary.click();
+  await expect(table).toBeVisible();
   expect(new Set(requests)).toEqual(new Set(["GET /api/arms/left/joints"]));
   mode = "offline";
   await page.getByRole("button", { name: "右臂（主臂）", exact: true }).click();
@@ -270,6 +288,7 @@ test("实测按当前侧轮询，切臂清空，断线重试，缺失字段不�
   await expect(table).toHaveCount(0);
   mode = "normal";
   await expect(main).toContainText("can_nero_right");
+  await expect(table).toBeVisible();
   await expect(j1).toHaveText(["-90.00", ...Array(8).fill("—")]);
   await expect(main.locator('dt:has-text("控制锁") + dd')).toHaveText("—");
   await expect(pose).toContainText("—");
@@ -280,6 +299,7 @@ test("实测按当前侧轮询，切臂清空，断线重试，缺失字段不�
   await page.getByRole("button", { name: "弧度 (rad)" }).click();
   await page.getByRole("button", { name: "米 (m)", exact: true }).click();
   await page.getByRole("link", { name: "机械臂状态" }).click();
+  await expandDetails(page);
   await expect(table).toContainText("1.571");
   await expect(pose).toContainText("-0.125");
   await expect(pose).toContainText("-1.047");
@@ -297,7 +317,7 @@ test("实测按当前侧轮询，切臂清空，断线重试，缺失字段不�
 test("拒收不完整和错侧的反馈，标签页隐藏暂停，恢复再读", async ({ page }) => {
   await page.goto("/");
   const table = page.getByRole("table");
-  await expect(table).toBeVisible();
+  await expandDetails(page);
   for (const value of ["partial", "mismatch"] as const) {
     mode = value;
     await expect(page.getByText(/反馈不完整/)).toBeVisible();
