@@ -12,6 +12,14 @@ export type CollectorAction = (typeof collectorActions)[number];
 
 const shadowStates = ["off", "starting", "on", "stopping", "error"] as const;
 const gripperModes = ["off", "observe", "follow", "invalid"] as const;
+const gripPhases = ["opening", "following", "tightening", "holding"] as const;
+
+export type FollowerGrip = {
+  width_mm: number;
+  load: number;
+  torque_limit: number;
+  phase: (typeof gripPhases)[number];
+};
 
 type ArmControl = {
   held: boolean | null;
@@ -35,6 +43,8 @@ export type CollectorState = {
     gripper_mode?: (typeof gripperModes)[number];
     gripper_managed?: boolean;
     gripper_spring?: boolean;
+    gripper_open_on_start?: boolean;
+    follower_grip?: FollowerGrip | null;
   };
   preview: {
     enabled: boolean;
@@ -53,6 +63,22 @@ function object(value: unknown): value is Record<string, unknown> {
 
 function nullableText(value: unknown) {
   return value === null || typeof value === "string";
+}
+
+function isFollowerGrip(value: unknown): value is FollowerGrip {
+  return (
+    object(value) &&
+    typeof value.width_mm === "number" &&
+    Number.isFinite(value.width_mm) &&
+    value.width_mm >= 0 &&
+    typeof value.load === "number" &&
+    Number.isSafeInteger(value.load) &&
+    value.load >= 0 &&
+    typeof value.torque_limit === "number" &&
+    Number.isSafeInteger(value.torque_limit) &&
+    value.torque_limit > 0 &&
+    gripPhases.some((phase) => phase === value.phase)
+  );
 }
 
 function isArmControl(value: unknown) {
@@ -93,6 +119,9 @@ export function isCollectorState(value: unknown): value is CollectorState {
       typeof shadow.gripper_managed === "boolean") &&
     (shadow.gripper_spring === undefined ||
       typeof shadow.gripper_spring === "boolean") &&
+    (shadow.gripper_open_on_start === undefined ||
+      typeof shadow.gripper_open_on_start === "boolean") &&
+    (shadow.follower_grip == null || isFollowerGrip(shadow.follower_grip)) &&
     object(preview) &&
     [preview.enabled, preview.user_on, preview.wrist, preview.gemini].every(
       (flag) => typeof flag === "boolean",
@@ -104,11 +133,36 @@ export function isCollectorState(value: unknown): value is CollectorState {
   );
 }
 
+export function readCollectorState(value: unknown): CollectorState | undefined {
+  if (isCollectorState(value)) return value;
+  // 单项遥测异常时隐藏读数，保留其余状态检查和停止操作。
+  if (
+    object(value) &&
+    object(value.shadow) &&
+    "follower_grip" in value.shadow
+  ) {
+    const fallback = {
+      ...value,
+      shadow: { ...value.shadow, follower_grip: null },
+    };
+    if (isCollectorState(fallback)) return fallback;
+  }
+}
+
 export function needsConfirmation(
   _state: CollectorState | undefined,
   action: CollectorAction,
 ) {
   return ["return_home", "shadow_on", "shadow_off", "stop"].includes(action);
+}
+
+export function canStopShadowStartup(state?: CollectorState) {
+  return (
+    state?.shadow.state === "starting" &&
+    state.shadow.gripper_open_on_start === true &&
+    state.state !== "homing" &&
+    state.state !== "stopping"
+  );
 }
 
 // 仅用于界面提示，执行时由 DataCenter 复核现场状态和双臂锁归属。
@@ -120,6 +174,7 @@ export function blockedReason(
   if (action === "stop") return null;
   if (session !== null || state.state === "recording")
     return "请先停止数据采集";
+  if (action === "shadow_off" && canStopShadowStartup(state)) return null;
   if (["homing", "starting", "stopping"].includes(state.state))
     return state.text || "采集台正在执行任务";
   if (action === "preview_on" || action === "preview_off") {

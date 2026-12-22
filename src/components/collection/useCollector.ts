@@ -7,7 +7,7 @@ import type { Mode, ModeRequest } from "@/lib/armMode";
 import { samples, sampleReadings } from "@/components/arm/samples";
 import {
   blockedReason,
-  isCollectorState,
+  readCollectorState,
   needsConfirmation,
   type CollectorAction,
   type CollectorState,
@@ -236,9 +236,10 @@ export function useCollector() {
           collectorApi.state,
           AbortSignal.any([signal, AbortSignal.timeout(3000)]),
         );
-        if (!isCollectorState(value)) throw new Error("采集状态不完整");
+        const next = readCollectorState(value);
+        if (!next) throw new Error("采集状态不完整");
         if (signal.aborted || revision !== actionId.current) return;
-        setState(value);
+        setState(next);
         setOffline("");
       } catch (error) {
         if (signal.aborted || revision !== actionId.current) return;
@@ -326,8 +327,9 @@ export function useCollector() {
           }),
         },
       );
-      if (isCollectorState(response)) {
-        setState(response);
+      const next = readCollectorState(response);
+      if (next) {
+        setState(next);
         setPending(false);
       }
     } catch (error) {

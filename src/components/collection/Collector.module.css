@@ -255,6 +255,23 @@
 .section .action {
   margin-top: 13px;
 }
+.grip:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 9px;
+  gap: 8px;
+  color: var(--secondary);
+  font-size: 12px;
+  cursor: help;
+}
+.grip b {
+  color: var(--text);
+  font: 500 13px/1.5 var(--mono);
+}
+.grip svg {
+  vertical-align: -2px;
+}
 .stats {
   display: grid;
   grid-template-columns: 1.3fr 1fr;

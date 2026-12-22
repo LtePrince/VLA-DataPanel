@@ -2,7 +2,11 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { ArmSide } from "../src/lib/api/routes";
-import type { CollectorState } from "../src/lib/collector";
+import {
+  type CollectorState,
+  isCollectorState,
+  readCollectorState,
+} from "../src/lib/collector";
 
 test.use({ baseURL: "http://127.0.0.1:3217" });
 
@@ -33,7 +37,11 @@ let polls = 0;
 let autoMode: boolean | undefined;
 let gripper: Pick<
   CollectorState["shadow"],
-  "gripper_mode" | "gripper_managed" | "gripper_spring"
+  | "gripper_mode"
+  | "gripper_managed"
+  | "gripper_spring"
+  | "gripper_open_on_start"
+  | "follower_grip"
 > = {};
 
 function readyArm() {
@@ -455,6 +463,156 @@ test("跟随配置仅在对应动作确认时提示使能、卸力和回弹", as
     /卸力|主动回弹|请先放下物体/,
   );
   expect(writes).toEqual([]);
+});
+
+test("自动张爪配置可省略，提供时仅接受布尔值", () => {
+  const state = snapshot();
+  expect(isCollectorState(state)).toBe(true);
+  for (const value of [true, false, "false", 1, null]) {
+    const shadow = { ...state.shadow, gripper_open_on_start: value };
+    expect(isCollectorState({ ...state, shadow })).toBe(
+      typeof value === "boolean",
+    );
+  }
+});
+
+test("自动张爪仅在启动影子和跟随中回位时提醒", async ({ page }) => {
+  gripper = {
+    gripper_mode: "follow",
+    gripper_managed: true,
+    gripper_spring: true,
+    gripper_open_on_start: true,
+  };
+  await openCollection(page, 375);
+  const dialog = page.getByRole("dialog");
+  const opening = "请松开右爪，左爪将自动张到最大开度";
+  await button(page, "回 HOME").click();
+  await expect(dialog).not.toContainText(opening);
+  await page.keyboard.press("Escape");
+  await button(page, "开始影子模式").click();
+  await expect(dialog).toContainText(opening);
+  await expect(dialog).toContainText(
+    /夹爪空载.*急停.*原位使能.*右爪会主动回弹/,
+  );
+  await expect(button(page, "确认开启")).toBeEnabled();
+  gripper.gripper_open_on_start = false;
+  await expect(dialog).toContainText("左爪将使能并跟随右爪");
+  await expect(dialog).not.toContainText(opening);
+  await page.keyboard.press("Escape");
+  gripper.gripper_open_on_start = true;
+  shadowState = "on";
+  await expect(shadowLight(page, "跟随中")).toBeVisible();
+  await button(page, "回 HOME").click();
+  await expect(button(page, "确认回 HOME")).toBeEnabled();
+  await expect(dialog).toContainText(opening);
+  await expect(dialog).toContainText(
+    /系统不会自动避障.*夹爪空载.*放下物体.*暂停跟随.*左爪卸力.*重新使能.*右爪会主动回弹/,
+  );
+  await page.keyboard.press("Escape");
+  await button(page, "停止影子模式").click();
+  await expect(dialog).not.toContainText(opening);
+  await expect(dialog).toContainText("右爪可能保持回弹力");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("main")).not.toContainText(opening);
+  expect(writes).toEqual([]);
+});
+
+test("左爪读数缺失或异常时保留其他状态校验", () => {
+  const state = snapshot();
+  const grip = { width_mm: 68, load: 0, torque_limit: 200, phase: "following" };
+  for (const field of [
+    { width_mm: NaN },
+    { load: "14" },
+    { torque_limit: null },
+    { phase: "unknown" },
+  ]) {
+    const shadow = { ...state.shadow, follower_grip: { ...grip, ...field } };
+    expect(
+      readCollectorState({ ...state, shadow })?.shadow.follower_grip,
+    ).toBeNull();
+    expect(
+      readCollectorState({ ...state, shadow, control: null }),
+    ).toBeUndefined();
+  }
+});
+
+test("左爪开度、负载和限矩在窄屏单行显示，悬停查看阶段", async ({ page }) => {
+  shadowState = "starting";
+  gripper = {
+    gripper_mode: "follow",
+    gripper_open_on_start: true,
+    follower_grip: {
+      width_mm: 173.96,
+      load: 0,
+      torque_limit: 200,
+      phase: "opening",
+    },
+  };
+  await openCollection(page, 375);
+  const row = page.getByRole("group", { name: /^左爪 · / });
+  await expect(row).toHaveAccessibleName("左爪 · 张开中");
+  await expect(row).toContainText("左爪 174.0 mm");
+  await expect(row).toContainText("负载 0 / 200");
+  shadowState = "on";
+  for (const [phase, name] of [
+    ["following", "跟随中"],
+    ["tightening", "加紧中"],
+    ["holding", "维持目标"],
+  ] as const) {
+    gripper.follower_grip = {
+      width_mm: 112.3,
+      load: 181,
+      torque_limit: 200,
+      phase,
+    };
+    await expect(row).toHaveAccessibleName("左爪 · " + name);
+  }
+  await expect(row).toContainText("负载 181 / 200");
+  expect(
+    await row.evaluate(
+      (el) => el.scrollWidth <= el.clientWidth && el.clientHeight < 30,
+    ),
+  ).toBe(true);
+  await hoverTip(row, /维持目标.*原始读数.*不能据此判断是否夹稳.*指尖力/s);
+  await expect(page.getByRole("main")).not.toContainText("已夹紧");
+  gripper.follower_grip = null;
+  await expect(row).toBeHidden();
+  await expect(page.getByRole("tooltip")).toBeHidden();
+  await expect(button(page, "停止影子模式")).toBeEnabled();
+  shadowState = "off";
+  gripper.follower_grip = {
+    width_mm: 173,
+    load: 55,
+    torque_limit: 200,
+    phase: "following",
+  };
+  await expect(shadowLight(page, "未开启")).toBeVisible();
+  await expect(row).toBeHidden();
+  expect(writes).toEqual([]);
+});
+
+test("自动张爪启动时允许确认停止，仍禁止采集和回位", async ({ page }) => {
+  shadowState = "starting";
+  gripper = {
+    gripper_mode: "follow",
+    gripper_managed: true,
+    gripper_spring: true,
+    gripper_open_on_start: true,
+    follower_grip: null,
+  };
+  await openCollection(page, 375);
+  await expect(shadowLight(page, "启动中")).toBeVisible();
+  await expect(button(page, "停止影子模式")).toBeEnabled();
+  await expect(button(page, "回 HOME")).toBeDisabled();
+  await expect(button(page, "开始采集")).toBeDisabled();
+  await confirmAction(page, "停止影子模式", "确认停止");
+  await expect(shadowLight(page, "未开启")).toBeVisible();
+  expect(writes).toEqual([
+    {
+      path: "/api/collection/actions/shadow_off",
+      body: { session: null, confirmed: true },
+    },
+  ]);
 });
 
 test("仅采样或未托管的夹爪不提示自动使能和卸力", async ({ page }) => {

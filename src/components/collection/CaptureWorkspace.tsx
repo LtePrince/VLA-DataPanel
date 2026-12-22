@@ -5,6 +5,7 @@ import {
   ChevronDown,
   Circle,
   Home,
+  Info,
   Link2,
   LockKeyhole,
   LockKeyholeOpen,
@@ -15,6 +16,7 @@ import {
 } from "lucide-react";
 import {
   blockedReason,
+  canStopShadowStartup,
   type CollectorAction,
   type CollectorState,
 } from "@/lib/collector";
@@ -49,6 +51,13 @@ const gripperModes = {
   observe: "夹爪配置 · 仅采样",
   follow: "夹爪配置 · 左爪跟随右爪",
   invalid: "夹爪配置无效",
+};
+
+const gripPhases = {
+  opening: "张开中",
+  following: "跟随中",
+  tightening: "加紧中",
+  holding: "维持目标",
 };
 
 function duration(value: number | null | undefined) {
@@ -116,10 +125,17 @@ export function CaptureWorkspace() {
     state?.state === "homing" && state.shadow.state === "on"
       ? "homing"
       : (state?.shadow.state ?? "unknown");
-  const shadow = shadowModes[shadowState];
-  const shadowLabel = `影子模式：${shadow.label}`;
+  const shadow = canStopShadowStartup(state)
+    ? shadowModes.on
+    : shadowModes[shadowState];
+  const shadowLabel = `影子模式：${shadowModes[shadowState].label}`;
   const gripperMode = state?.shadow.gripper_mode;
   const following = shadowState === "on";
+  const grip =
+    following || shadowState === "starting"
+      ? state?.shadow.follower_grip
+      : null;
+  const gripLabel = grip ? `左爪 · ${gripPhases[grip.phase]}` : undefined;
   const cameraAction = preview ? "preview_off" : "preview_on";
   const recordAction = recording ? "stop" : "start";
 
@@ -271,6 +287,34 @@ export function CaptureWorkspace() {
             <button className={styles.action} {...control(shadow.action)}>
               {shadow.button}
             </button>
+            <div
+              className={styles.grip}
+              hidden={!grip}
+              role="group"
+              aria-label={gripLabel}
+              tabIndex={grip ? 0 : undefined}
+              data-tooltip-label={gripLabel}
+              data-tooltip={
+                grip
+                  ? "负载 / 限矩显示舵机负载和扭矩上限的原始读数。不能据此判断是否夹稳，也不能换算为指尖力。"
+                  : undefined
+              }
+            >
+              {grip && (
+                <>
+                  <span>
+                    左爪 <b>{grip.width_mm.toFixed(1)}</b> mm
+                  </span>
+                  <span>
+                    负载{" "}
+                    <b>
+                      {grip.load} / {grip.torque_limit}
+                    </b>{" "}
+                    <Info size={13} aria-hidden="true" />
+                  </span>
+                </>
+              )}
+            </div>
             {shadowHint && shadowHint !== warning && (
               <p className={styles.hint}>{shadowHint}</p>
             )}

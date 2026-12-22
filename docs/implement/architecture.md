@@ -54,7 +54,11 @@
 
 回位按钮和提交前的 `reasonFor` 共用 `blockedReason`。影子为 `off` 时要求双锁空闲，`on` 时要求双锁均由当前任务持有。两种情况都要通过双臂启动检查，并排除录制、保存、影子切换和其他回位操作。CaptureWorkspace 在打开确认框时记录影子状态和会话，任一变化或回位条件失效时须关闭后重新核对。影子回位由原持锁线程执行，页面把 `state=homing` 与 `shadow.state=on` 组合显示为「回位中」。回位结束后，影子从 `starting` 回到 `on` 才恢复可用。
 
-采集状态中的 `shadow.gripper_mode` 可为 `off`、`observe`、`follow` 或 `invalid`。信号灯展示配置，不能据此判断夹爪实际运动状态。仅在 `follow` 时，CollectorDialog 根据 `gripper_managed` 和 `gripper_spring` 两个可选布尔值补充左爪使能与卸力、右爪主动回弹的说明。旧接口未返回模式时保留原提示，不根据 `gripper_configured` 推测跟随方式。三个字段仅供显示，不写入操作请求。
+采集状态中的 `shadow.gripper_mode` 可为 `off`、`observe`、`follow` 或 `invalid`。信号灯展示配置，不能据此判断夹爪实际运动状态。仅在 `follow` 时，CollectorDialog 根据 `gripper_managed` 和 `gripper_spring` 两个可选布尔值补充左爪使能与卸力、右爪主动回弹的说明。旧接口未返回模式时保留原提示，不根据 `gripper_configured` 推测跟随方式。
+
+[采集状态校验](../../src/lib/collector.ts) 允许缺省 `shadow.gripper_open_on_start`，提供时只接受布尔值。配置为跟随且该字段为 `true` 时，[确认框](../../src/components/collection/CollectorDialog.tsx) 在 `shadow_on` 和影子模式开启时的 `return_home` 提醒自动张爪。启用自动张爪时，`canStopShadowStartup` 允许在 `shadow.state=starting` 阶段确认提交 `shadow_off`。字段缺省或为 `false` 时保留原提示和启动期间的禁用规则。操作请求不包含夹爪配置。
+
+`readCollectorState` 从状态轮询和动作响应中读取可选的 `shadow.follower_grip`，包括 `width_mm`、`load`、`torque_limit` 和 `phase`。仅展示 `starting` 和 `on` 期间的有效反馈。缺省、空值、数值异常或未知阶段时清空本行，继续校验其余状态，避免单项读数异常阻断停止操作。页面不额外请求设备。
 
 [ControlPanel](../../src/components/collection/ControlPanel.tsx) 负责单臂组合模式选择与确认。SDK 自动切换配置取自采集状态接口的 `sdk_auto_motion_mode`，仅展示，未增加设置接口。现场模式不从关节反馈推断此值，缺少字段时显示未知状态。图标的可访问名称与悬停提示同步更新。演示模式使用 `false`。[usePairFeedback](../../src/components/arm/usePairFeedback.ts) 并发读取左右臂，每次完成后等待 400 ms，单轮超时 800 ms。缺失、过期、错侧反馈和未提供检查结果的旧接口都不能授权启动。原始 ETHERNET_CONTROL_MODE 仅在展示时映射成 WEB_MODE。采集按钮和确认框同时使用任务状态及 [startupBlock](../../src/components/arm/control.ts) 的判断。仅在启动影子模式且前置检查通过后，`alignmentIssue` 比较左右臂七个对应关节的角度。最大差值超过 3° 时返回回位提示和实测差值，分别用作悬停框的标题和正文。停止和预览独立于机械臂的启动检查。
 
