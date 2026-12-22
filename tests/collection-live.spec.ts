@@ -476,7 +476,9 @@ test("自动张爪配置可省略，提供时仅接受布尔值", () => {
   }
 });
 
-test("自动张爪仅在启动影子和跟随中回位时提醒", async ({ page }) => {
+test("自动张爪在独立和跟随中回 HOME 时均先复位，仅跟随中提示恢复", async ({
+  page,
+}) => {
   gripper = {
     gripper_mode: "follow",
     gripper_managed: true,
@@ -486,8 +488,14 @@ test("自动张爪仅在启动影子和跟随中回位时提醒", async ({ page 
   await openCollection(page, 375);
   const dialog = page.getByRole("dialog");
   const opening = "请松开右爪，左爪将自动张到最大开度";
+  const reset = /左爪将低速张到最大开度.*确认到位并卸力后.*双臂再回 HOME/;
+  const prepare =
+    /系统不会自动避障.*夹爪空载.*急停.*放下物体.*松开右爪.*清空左爪张开空间/;
   await button(page, "回 HOME").click();
-  await expect(dialog).not.toContainText(opening);
+  await expect(button(page, "确认回 HOME")).toBeEnabled();
+  await expect(dialog).toContainText(prepare);
+  await expect(dialog).toContainText(reset);
+  await expect(dialog).not.toContainText(/暂停跟随|恢复跟随|回弹/);
   await page.keyboard.press("Escape");
   await button(page, "开始影子模式").click();
   await expect(dialog).toContainText(opening);
@@ -504,16 +512,23 @@ test("自动张爪仅在启动影子和跟随中回位时提醒", async ({ page 
   await expect(shadowLight(page, "跟随中")).toBeVisible();
   await button(page, "回 HOME").click();
   await expect(button(page, "确认回 HOME")).toBeEnabled();
-  await expect(dialog).toContainText(opening);
+  await expect(dialog).toContainText(prepare);
+  await expect(dialog).toContainText(reset);
   await expect(dialog).toContainText(
-    /系统不会自动避障.*夹爪空载.*放下物体.*暂停跟随.*左爪卸力.*重新使能.*右爪会主动回弹/,
+    /暂停跟随.*低速张到最大开度.*双臂再回 HOME.*核验通过后重新使能并恢复跟随.*右爪会主动回弹/,
+  );
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
   );
   await page.keyboard.press("Escape");
   await button(page, "停止影子模式").click();
   await expect(dialog).not.toContainText(opening);
+  await expect(dialog).not.toContainText(reset);
   await expect(dialog).toContainText("右爪可能保持回弹力");
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("main")).not.toContainText(opening);
+  await expect(page.getByRole("main")).not.toContainText(
+    /最大开度|清空左爪张开空间/,
+  );
   expect(writes).toEqual([]);
 });
 

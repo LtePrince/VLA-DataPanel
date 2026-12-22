@@ -86,11 +86,19 @@ function motionNotice(kind: DialogKind, shadow?: CollectorState["shadow"]) {
     return resuming ? "回位时暂停跟随，核验通过后自动恢复。" : undefined;
   const managed = shadow.gripper_managed;
   const spring = shadow.gripper_spring ? "右爪会主动回弹。" : "";
-  if (shadow.gripper_open_on_start && (kind === "shadow_on" || resuming)) {
-    const prepare = resuming
-      ? "请先放下物体。回位时暂停跟随，左爪卸力，核验通过后重新使能。"
-      : "左爪会先原位使能。";
-    return prepare + "请松开右爪，左爪将自动张到最大开度后再跟随。" + spring;
+  if (shadow.gripper_open_on_start) {
+    if (kind === "return_home" && managed)
+      return (
+        "请先放下物体，松开右爪，清空左爪张开空间。" +
+        (resuming ? "暂停跟随后，" : "") +
+        "左爪将低速张到最大开度，确认到位并卸力后，双臂再回 HOME。" +
+        (resuming ? "回位核验通过后重新使能并恢复跟随。" + spring : "")
+      );
+    if (kind === "shadow_on")
+      return (
+        "左爪会先原位使能。请松开右爪，左爪将自动张到最大开度后再跟随。" +
+        spring
+      );
   }
   if (resuming)
     return (
