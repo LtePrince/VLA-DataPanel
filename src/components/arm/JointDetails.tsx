@@ -11,11 +11,8 @@ const tabs = ["机械臂状态", "电机状态"];
 const alarms: Record<keyof MotorFlags, string> = {
   voltage_low: "电源电压低",
   motor_overheat: "电机过温",
-  overcurrent: "过流",
   driver_overheat: "驱动过温",
-  collision: "碰撞保护",
   driver_error: "驱动故障",
-  stall: "堵转保护",
 };
 
 function numberText(value: number | null | undefined, decimals = 1) {
@@ -108,16 +105,6 @@ function FeedbackTable({ joints, side }: { joints: Joint[]; side: string }) {
             label="电机温度"
             unit="°C"
             values={joints.map((j) => numberText(j.motor_temp_c))}
-          />
-          <Row
-            label="总线电流"
-            unit="mA"
-            values={joints.map((j) => numberText(j.bus_current_ma, 0))}
-          />
-          <Row
-            label="电机电流"
-            unit="mA"
-            values={joints.map((j) => numberText(j.motor_current_ma, 0))}
           />
         </tbody>
         <tbody>

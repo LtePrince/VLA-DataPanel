@@ -81,8 +81,8 @@ const mock = createServer((req, res) => {
               overcurrent: i === 1,
               driver_overheat: false,
               collision: i === 0,
-              driver_error: false,
-              stall: false,
+              driver_error: i === 2,
+              stall: i === 3,
             }
           : null,
       })),
@@ -234,7 +234,10 @@ test("实测按当前侧轮询，切臂清空，断线重试，缺失字段不�
   ]) {
     await expect(pose).toContainText(value);
   }
-  await expect(table.getByRole("row")).toHaveCount(18);
+  await expect(table.getByRole("row")).toHaveCount(13);
+  await expect(table).not.toContainText(
+    /总线电流|电机电流|过流|碰撞保护|堵转保护/,
+  );
   const j1 = table.locator("td:first-of-type");
   await expect(j1).toHaveText([
     "90.00",
@@ -243,20 +246,15 @@ test("实测按当前侧轮询，切臂清空，断线重试，缺失字段不�
     "24.2",
     "43.0",
     "35.0",
-    "0",
-    "-501",
     "开",
     "否",
     "否",
     "否",
     "否",
-    "是",
-    "否",
-    "否",
   ]);
   await expect(
-    table.getByRole("row", { name: /过流/ }).getByRole("cell"),
-  ).toHaveText(["否", "是", "否", "否", "否", "否", "否"]);
+    table.getByRole("row", { name: /驱动故障/ }).getByRole("cell"),
+  ).toHaveText(["否", "否", "是", "否", "否", "否", "否"]);
   await expect(main).toContainText("PID 11032");
   await expect(main).toContainText("MOVE_J");
   await expect.poll(() => requests.length).toBeGreaterThan(1);
@@ -271,7 +269,7 @@ test("实测按当前侧轮询，切臂清空，断线重试，缺失字段不�
   await expect(table).toHaveCount(0);
   mode = "normal";
   await expect(main).toContainText("can_nero_right");
-  await expect(j1).toHaveText(["-90.00", ...Array(15).fill("—")]);
+  await expect(j1).toHaveText(["-90.00", ...Array(10).fill("—")]);
   await expect(main.locator('dt:has-text("控制锁") + dd')).toHaveText("—");
   await expect(pose).toContainText("—");
   await expect(pose).not.toContainText(/467\.377|0\.000/);

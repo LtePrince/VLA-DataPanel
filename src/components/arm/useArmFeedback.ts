@@ -5,11 +5,8 @@ import { LiveArmContext } from "./LiveArmContext";
 export type MotorFlags = {
   voltage_low: boolean;
   motor_overheat: boolean;
-  overcurrent: boolean;
   driver_overheat: boolean;
-  collision: boolean;
   driver_error: boolean;
-  stall: boolean;
 };
 
 export type Joint = {
@@ -21,8 +18,6 @@ export type Joint = {
   bus_voltage_v?: number | null;
   driver_temp_c?: number | null;
   motor_temp_c?: number | null;
-  bus_current_ma?: number | null;
-  motor_current_ma?: number | null;
   flags?: MotorFlags | null;
 };
 
