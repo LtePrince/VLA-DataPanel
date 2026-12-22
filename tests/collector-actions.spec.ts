@@ -278,7 +278,15 @@ test("双臂空闲才能启动影子，双臂归属本服务且三路就绪才�
   expect(blockedReason(state, "start")).toBeTruthy();
   expect(blockedReason(state, "return_home")).toBeTruthy();
   state.control.left = own;
-  expect(blockedReason(state, "return_home")).toBeNull();
+  expect(blockedReason(state, "return_home")).toContain("请先停止影子模式");
+  for (const phase of ["starting", "stopping", "error"] as const) {
+    expect(
+      blockedReason(
+        { ...state, shadow: { ...state.shadow, state: phase } },
+        "return_home",
+      ),
+    ).toContain("影子模式");
+  }
   expect(blockedReason(state, "start")).toBeNull();
   state.preview.wrist = false;
   expect(blockedReason(state, "start")).toBeTruthy();

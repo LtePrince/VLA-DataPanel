@@ -120,6 +120,10 @@ export function blockedReason(
   if (action === "stop") return null;
   if (session !== null || state.state === "recording")
     return "请先停止数据采集";
+  if (action === "return_home" && shadow.state !== "off")
+    return shadow.state === "stopping"
+      ? "请等待影子模式停止后再回 HOME"
+      : "请先停止影子模式，再回 HOME";
   if (["homing", "starting", "stopping"].includes(state.state))
     return state.text || "采集台正在执行任务";
   if (action === "preview_on" || action === "preview_off") {
@@ -146,10 +150,7 @@ export function blockedReason(
       return preview.error || "请等待三路相机画面就绪";
     return null;
   }
-  if (shadow.state === "on") {
-    if (action === "shadow_on") return "影子模式已开启";
-    return owned ? null : "影子模式尚未取得双臂控制权";
-  }
+  if (shadow.state === "on" && action === "shadow_on") return "影子模式已开启";
   if (shadow.state !== "off") return "请先关闭影子模式";
   if (arms.some((arm) => arm.held === null))
     return "无法确认双臂控制锁是否空闲";

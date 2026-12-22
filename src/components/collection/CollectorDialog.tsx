@@ -93,12 +93,6 @@ function gripperNotice(kind: DialogKind, shadow?: CollectorState["shadow"]) {
         : "请先放下物体，左爪将停止跟随。") +
       (spring ? "右爪可能保持回弹力。" : "")
     );
-  if (kind === "return_home" && shadow.state === "on")
-    return (
-      (managed
-        ? "请先放下物体并松开右爪，左爪回位时会卸力，随后重新使能并跟随。"
-        : "请先放下物体，回位期间左爪暂停跟随。") + spring
-    );
 }
 
 export function CollectorDialog({

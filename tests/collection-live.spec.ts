@@ -338,9 +338,7 @@ test("上游返回繁忙后只轮询状态，不重发采集命令", async ({ pa
   ]);
 });
 
-test("现场确认开启影子、回 HOME、启停采集和停止影子互相独立", async ({
-  page,
-}) => {
+test("现场先回 HOME，影子启停与录制按各自的确认流程执行", async ({ page }) => {
   await openCollection(page);
   await expect(shadowLight(page, "未开启")).toBeVisible();
   await expect(page.getByText("未开启", { exact: true })).toHaveCount(0);
@@ -348,10 +346,6 @@ test("现场确认开启影子、回 HOME、启停采集和停止影子互相独
   await expect(page.getByText(removed)).toHaveCount(0);
   await expect(page.getByTitle(removed)).toHaveCount(0);
   await expect(button(page, "开始采集")).toBeDisabled();
-  await confirmAction(page, "开始影子模式", "确认开启");
-  await expect(shadowLight(page, "跟随中")).toBeVisible();
-  await expect(page.getByText(removed)).toHaveCount(0);
-  await expect(button(page, "开始采集")).toBeEnabled();
   const returning = page.waitForRequest(
     (req) =>
       req.method() === "POST" &&
@@ -362,6 +356,11 @@ test("现场确认开启影子、回 HOME、启停采集和停止影子互相独
     revision,
     confirmed: true,
   });
+  await confirmAction(page, "开始影子模式", "确认开启");
+  await expect(shadowLight(page, "跟随中")).toBeVisible();
+  await expect(page.getByText(removed)).toHaveCount(0);
+  await expect(button(page, "开始采集")).toBeEnabled();
+  await expect(button(page, "回 HOME")).toBeDisabled();
   await button(page, "开始采集").click();
   await expect(button(page, "停止采集")).toBeEnabled();
   await expect(button(page, "停止影子模式")).toBeDisabled();
@@ -372,13 +371,14 @@ test("现场确认开启影子、回 HOME、启停采集和停止影子互相独
   await expect(button(page, "开始影子模式")).toBeEnabled();
   await expect(shadowLight(page, "未开启")).toBeVisible();
   await expect(button(page, "开始采集")).toBeDisabled();
+  await expect(button(page, "回 HOME")).toBeEnabled();
   const confirmed = { session: null, confirmed: true };
   expect(writes).toEqual([
-    { path: "/api/collection/actions/shadow_on", body: confirmed },
     {
       path: "/api/collection/actions/return_home",
       body: { ...confirmed, revision },
     },
+    { path: "/api/collection/actions/shadow_on", body: confirmed },
     {
       path: "/api/collection/actions/start",
       body: { session: null, confirmed: false },
@@ -431,13 +431,11 @@ test("跟随配置仅在对应动作确认时提示使能、卸力和回弹", as
   await page.keyboard.press("Escape");
   shadowState = "on";
   await expect(shadowLight(page, "跟随中")).toBeVisible();
-  for (const action of ["停止影子模式", "回 HOME"]) {
-    await button(page, action).click();
-    await expect(dialog).toContainText(/请先放下物体并松开右爪.*左爪.*卸力/);
-    if (action === "停止影子模式")
-      await expect(dialog).toContainText("右爪可能保持回弹力");
-    await page.keyboard.press("Escape");
-  }
+  await expect(button(page, "回 HOME")).toBeDisabled();
+  await button(page, "停止影子模式").click();
+  await expect(dialog).toContainText(/请先放下物体并松开右爪.*左爪.*卸力/);
+  await expect(dialog).toContainText("右爪可能保持回弹力");
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("main")).not.toContainText(
     /卸力|主动回弹|请先放下物体/,
   );
@@ -489,6 +487,47 @@ test("操作受理后保持按钮禁用，直到读到新状态", async ({ page 
   }
   await expect(button(page, "停止采集")).toBeEnabled();
   expect(writes).toHaveLength(1);
+});
+
+test("影子模式启停期间禁用回 HOME，悬停提示随状态更新", async ({ page }) => {
+  shadowState = "starting";
+  await openCollection(page, 375);
+  const home = button(page, "回 HOME");
+  const tip = page.getByRole("tooltip");
+  await expect(home).toBeDisabled();
+  await hoverTip(home, /请先停止影子模式，再回 HOME/);
+  shadowState = "on";
+  await expect(shadowLight(page, "跟随中")).toBeVisible();
+  await expect(home).toBeDisabled();
+  await expect(tip).toContainText("请先停止影子模式，再回 HOME");
+  shadowState = "stopping";
+  await expect(tip).toContainText("请等待影子模式停止后再回 HOME");
+  await expect(home).toBeDisabled();
+  shadowState = "off";
+  await expect(home).toBeEnabled();
+  await expect(tip).toBeHidden();
+  expect(writes).toEqual([]);
+});
+
+test("回 HOME 确认期间影子启动，停止后旧确认仍失效", async ({ page }) => {
+  gripper = { gripper_mode: "follow", gripper_managed: true };
+  await openCollection(page);
+  const confirm = button(page, "确认回 HOME");
+  await button(page, "回 HOME").click();
+  await expect(confirm).toBeEnabled();
+  shadowState = "on";
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("alert")).toContainText("现场状态已变化");
+  await expect(confirm).toBeDisabled();
+  await expect(dialog).not.toContainText(/卸力|重新使能|暂停跟随/);
+  shadowState = "off";
+  await expect(page.locator('[data-state="off"][role="img"]')).toBeAttached();
+  await expect(confirm).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await button(page, "回 HOME").click();
+  await expect(confirm).toBeEnabled();
+  await page.keyboard.press("Escape");
+  expect(writes).toEqual([]);
 });
 
 test("影子模式切换和异常时更新信号灯并禁止采集", async ({ page }) => {

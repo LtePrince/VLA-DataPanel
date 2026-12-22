@@ -106,6 +106,7 @@ export function CaptureWorkspace() {
     kind: DialogKind;
     session: string | null;
     shadow: string;
+    expired?: boolean;
   }>();
   const recording = !!state?.session || state?.state === "recording";
   const saving = recording && state?.state === "stopping";
@@ -157,9 +158,19 @@ export function CaptureWorkspace() {
     };
   }
   const warning = offline || notice || state?.error || state?.preview.error;
+  const changed =
+    dialog &&
+    (dialog.session !== state?.session || dialog.shadow !== shadowState);
+  // 已打开的回位确认不能在影子模式启停后重新生效。
+  if (
+    dialog?.kind === "return_home" &&
+    !dialog.expired &&
+    (changed || state?.shadow.busy)
+  )
+    setDialog({ ...dialog, expired: true });
   const dialogReason =
     dialog &&
-    (dialog.session !== state?.session || dialog.shadow !== state?.shadow.state
+    (dialog.expired || changed
       ? "现场状态已变化，请关闭后重新核对"
       : reason(dialog.kind));
   const shadowHint =
