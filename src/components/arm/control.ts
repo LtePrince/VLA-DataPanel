@@ -68,10 +68,7 @@ export function startupBlock(
   return action === "shadow_on" ? alignmentIssue(pair) : null;
 }
 
-export function switchBlock(
-  state: CollectorState | undefined,
-  reading?: Reading,
-) {
+export function controlBlock(state: CollectorState | undefined, side: ArmSide) {
   if (!state) return "等待数据中心连接";
   if (
     state.shadow.state !== "off" ||
@@ -79,15 +76,21 @@ export function switchBlock(
     state.session !== null ||
     !["idle", "error"].includes(state.state)
   )
-    return "任务运行中，禁止切换";
+    return "请先停止采集、影子模式和回 HOME";
+  const lock = state.control[side];
+  if (lock.held !== false || lock.owned) return "控制锁未释放";
+  return null;
+}
+
+export function switchBlock(
+  state: CollectorState | undefined,
+  reading?: Reading,
+) {
   const arm = reading?.feedback;
   if (!arm) return reading?.error || "等待反馈";
-  if (
-    arm.lock_held !== false ||
-    state.control[arm.side].held !== false ||
-    state.control[arm.side].owned
-  )
-    return "控制锁未释放";
+  const issue = controlBlock(state, arm.side);
+  if (issue) return issue;
+  if (arm.lock_held !== false) return "控制锁未释放";
   if (arm.age_ms > 150 || arm.mode_issue !== null)
     return arm.mode_issue || "切换条件未确认";
   if (

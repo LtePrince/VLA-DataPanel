@@ -221,3 +221,21 @@ test("显示设置保留到刷新后并能恢复默认值", async ({ page }) => 
   await expect(page.getByRole("main")).toContainText(/42\.6\s*mm/);
   await expect(page.locator("time")).not.toContainText("UTC");
 });
+
+test("演示模式初始化控制器仅本地确认，不请求设备", async ({ page }) => {
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST") requests.push(request.url());
+  });
+  await page.goto("/collection");
+  await page.getByRole("button", { name: "初始化控制器" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("演示操作");
+  for (const checkbox of await dialog.getByRole("checkbox").all())
+    await checkbox.check();
+  await dialog.getByRole("button", { name: "确认复位" }).click();
+  await expect(dialog.getByRole("status")).toHaveText(
+    "已模拟复位，未发送硬件指令",
+  );
+  expect(requests).toEqual([]);
+});

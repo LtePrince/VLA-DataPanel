@@ -1,6 +1,7 @@
 // 相对路径只指向本站。设备和数据服务的地址由 Next.js 服务端选择。
 export type ArmSide = "left" | "right";
 export const armApi = {
+  initialize: (side: ArmSide) => `/api/arms/${side}/initialize`,
   mode: (side: ArmSide) => `/api/arms/${side}/mode`,
   parameters: (side: ArmSide) => `/api/arms/${side}/parameters`,
   joints: (side: ArmSide) => `/api/arms/${side}/joints`,

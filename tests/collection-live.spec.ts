@@ -33,6 +33,7 @@ let offline = false;
 let occupied = false;
 let ready = true;
 let refuse = false;
+let initReply: Record<string, unknown> | undefined;
 let polls = 0;
 let autoMode: boolean | undefined;
 let gripper: Pick<
@@ -48,6 +49,7 @@ function readyArm() {
   return {
     control_mode: "CAN_CTRL",
     mode_feedback: "MOVE_MIT",
+    motion_status: "REACH_TARGET_POS_SUCCESSFULLY",
     j1: 0,
     age: 3,
     online: true,
@@ -66,7 +68,7 @@ function feedback(side: ArmSide) {
     control_mode: arm.control_mode,
     mode_feedback: arm.mode_feedback,
     arm_status: "NORMAL",
-    motion_status: "REACH_TARGET_POS_SUCCESSFULLY",
+    motion_status: arm.motion_status,
     teach_status: "DISABLED",
     error_code: 0,
     lock_held: lock.held,
@@ -77,7 +79,11 @@ function feedback(side: ArmSide) {
         : arm.mode_feedback !== "MOVE_MIT"
           ? "请切换至 MOVE_MIT"
           : null,
-    mode_issue: null,
+    mode_issue:
+      arm.mode_feedback === "MOVE_J" &&
+      arm.motion_status === "REACH_TARGET_POS_FAILED"
+        ? "MOVE_J 未到位"
+        : null,
     joints: Array.from({ length: 7 }, (_, i) => ({
       index: i + 1,
       position_rad: i === 0 ? (arm.j1 * Math.PI) / 180 : 0,
@@ -155,7 +161,9 @@ const mock = createServer(async (req, res) => {
   }
 
   res.setHeader("Content-Type", "application/json");
-  const armPath = /^\/api\/arms\/(left|right)\/(joints|mode)$/.exec(path);
+  const armPath = /^\/api\/arms\/(left|right)\/(joints|mode|initialize)$/.exec(
+    path,
+  );
   const side = armPath?.[1] as ArmSide | undefined;
   if (req.method === "GET" && side && armPath?.[2] === "joints") {
     if (!arms[side].online)
@@ -168,6 +176,14 @@ const mock = createServer(async (req, res) => {
     for await (const chunk of req) raw += chunk;
     const body = JSON.parse(raw || "{}");
     writes.push({ path, body });
+    if (side && armPath?.[2] === "initialize") {
+      if (refuse) {
+        res.writeHead(409).end(JSON.stringify({ detail: "模拟控制锁已占用" }));
+        return;
+      }
+      res.end(JSON.stringify({ side, reset_sent: true, ...initReply }));
+      return;
+    }
     if (side && armPath?.[2] === "mode") {
       const { control_mode, mode_feedback } = body;
       Object.assign(arms[side], { control_mode, mode_feedback });
@@ -220,6 +236,7 @@ test.beforeAll(async () => {
 });
 test.beforeEach(async ({ page }) => {
   autoMode = false;
+  initReply = undefined;
   gripper = {};
   arms.left = readyArm();
   arms.right = readyArm();
@@ -1161,4 +1178,147 @@ test("丢失单臂反馈禁止启动录制和回位，保留停止录制与停�
     "/api/collection/actions/stop",
     "/api/collection/actions/shadow_off",
   ]);
+});
+
+const initializePath = "/api/arms/right/initialize";
+const resetConfirmation = { confirmed: true, power_off_confirmed: true };
+
+async function confirmInitialization(page: Page, side: ArmSide) {
+  await modeButton(page, side, "初始化控制器").click();
+  const dialog = page.getByRole("dialog", { name: /初始化控制器/ });
+  const submit = button(page, "确认复位");
+  const checks = dialog.getByRole("checkbox");
+  await expect(checks).toHaveCount(2);
+  await expect(submit).toBeDisabled();
+  await checks.first().check();
+  await expect(submit).toBeDisabled();
+  await checks.last().check();
+  await expect(submit).toBeEnabled();
+  return { dialog, submit };
+}
+
+test("MOVE_J 未到位仍可单独复位右臂，双确认后只发送一次且不切模式", async ({
+  page,
+}) => {
+  Object.assign(arms.right, {
+    control_mode: "ETHERNET_CONTROL_MODE",
+    mode_feedback: "MOVE_J",
+    motion_status: "REACH_TARGET_POS_FAILED",
+  });
+  await openCollection(page, 375);
+  await expect(modeButton(page, "right", "CAN")).toBeDisabled();
+  await expect(modeButton(page, "right", "MOVE_MIT")).toBeDisabled();
+  const { dialog, submit } = await confirmInitialization(page, "right");
+  await expect(dialog).toHaveAccessibleName(/右臂（主臂）/);
+  await expect(dialog).toContainText(/急停/);
+  await expect(dialog).toContainText(/下坠/);
+  await expect(dialog.getByRole("spinbutton")).toHaveCount(0);
+  expect(writes).toEqual([]);
+  await submit.evaluate((node: HTMLButtonElement) => {
+    node.click();
+    node.click();
+  });
+  await expect(dialog.getByRole("status")).toContainText("复位请求已发送");
+  await expect(dialog).not.toContainText(/复位成功|初始化完成/);
+  await button(page, "完成").click();
+  for (const mode of ["WEB", "MOVE_J"]) {
+    await expect(modeButton(page, "right", mode)).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  }
+  expect(writes).toEqual([{ path: initializePath, body: resetConfirmation }]);
+});
+
+test("关节反馈中断不限制单臂复位，取消确认不发送请求", async ({ page }) => {
+  arms.left.online = false;
+  await openCollection(page);
+  await expect(modeButton(page, "left", "WEB")).toBeDisabled();
+  await confirmInitialization(page, "left");
+  await page.keyboard.press("Escape");
+  expect(writes).toEqual([]);
+  const { dialog, submit } = await confirmInitialization(page, "left");
+  await submit.click();
+  await expect(dialog.getByRole("status")).toContainText("复位请求已发送");
+  expect(writes).toEqual([
+    { path: "/api/arms/left/initialize", body: resetConfirmation },
+  ]);
+});
+
+test("控制锁被占用、任务启动或采集状态离线后复位确认失效", async ({ page }) => {
+  await openCollection(page);
+  for (const change of [
+    () => (occupied = true),
+    () => (homing = true),
+    () => (shadowState = "on"),
+    () => (offline = true),
+  ]) {
+    const { submit } = await confirmInitialization(page, "left");
+    change();
+    await expect(submit).toBeDisabled();
+    const entry = modeButton(page, "left", "初始化控制器");
+    await expect(entry).toBeDisabled();
+    occupied = homing = offline = false;
+    shadowState = "off";
+    await expect(entry).toBeEnabled();
+    await expect(submit).toBeDisabled();
+    await page.keyboard.press("Escape");
+  }
+  expect(writes).toEqual([]);
+});
+
+test("复位失败后不自动重试，同一弹窗不能再次提交", async ({ page }) => {
+  refuse = true;
+  await openCollection(page);
+  const { dialog, submit } = await confirmInitialization(page, "right");
+  await submit.click();
+  await expect(dialog.getByRole("alert")).toContainText("模拟控制锁已占用");
+  await expect(submit).toBeDisabled();
+  expect(writes.map((item) => item.path)).toEqual([initializePath]);
+});
+
+test("复位代理仅转发同源双确认请求，拒绝不符的侧别或发送结果", async ({
+  request,
+  baseURL,
+}) => {
+  const headers = { Origin: baseURL! };
+  const post = (patch = {}, path = initializePath) =>
+    request.post(path, { headers, data: { ...resetConfirmation, ...patch } });
+  expect((await request.get(initializePath)).status()).toBe(405);
+  expect(
+    (
+      await request.post(initializePath, {
+        headers: { Origin: "https://example.org" },
+        data: resetConfirmation,
+      })
+    ).status(),
+  ).toBe(403);
+  expect((await post({}, "/api/arms/both/initialize")).status()).toBe(400);
+  expect((await post({}, initializePath + "?confirm=1")).status()).toBe(400);
+  for (const patch of [
+    { confirmed: false },
+    { confirmed: 1 },
+    { power_off_confirmed: undefined },
+    { power_off_confirmed: false },
+    { power_off_confirmed: "true" },
+    { speed_percent: 50 },
+    { control_mode: "CAN_CTRL" },
+  ]) {
+    expect((await post(patch)).status()).toBe(400);
+  }
+  expect(writes).toEqual([]);
+  for (const invalid of [
+    { side: "left" },
+    { reset_sent: false },
+    { reset_sent: 1 },
+  ]) {
+    initReply = invalid;
+    expect((await post()).status()).toBe(502);
+  }
+  expect(writes).toHaveLength(3);
+  initReply = { ignored: "internal" };
+  const accepted = await post();
+  expect(accepted.status()).toBe(200);
+  expect(accepted.headers()["cache-control"]).toContain("no-store");
+  expect(await accepted.json()).toEqual({ side: "right", reset_sent: true });
 });

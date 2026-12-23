@@ -1,9 +1,10 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { LiveArmContext } from "@/components/arm/LiveArmContext";
 import { usePairFeedback } from "@/components/arm/usePairFeedback";
-import { startupBlock } from "@/components/arm/control";
+import { controlBlock, startupBlock } from "@/components/arm/control";
 import { armApi, collectorApi, type ArmSide } from "@/lib/api/routes";
 import type { Mode, ModeRequest } from "@/lib/armMode";
+import { validResetReply, type ResetRequest } from "@/lib/armReset";
 import { samples, sampleReadings } from "@/components/arm/samples";
 import {
   blockedReason,
@@ -364,6 +365,27 @@ export function useCollector() {
     }
   }
 
+  async function resetController(side: ArmSide, input: ResetRequest) {
+    const blocked = controlBlock(state, side);
+    if (blocked || pending || revision !== actionId.current)
+      throw new Error(blocked || "操作处理中");
+    if (!live) return;
+    const id = ++actionId.current;
+    setPending(true);
+    try {
+      const result = await json(
+        armApi.initialize(side),
+        AbortSignal.timeout(6500),
+        input,
+      );
+      if (!validResetReply(result, side))
+        throw new Error("复位请求发送结果未知，请核对实际状态");
+    } finally {
+      refresh();
+      reload(id);
+    }
+  }
+
   async function saveHome(angles: Angles, source: HomeSnapshot) {
     if (!live) {
       const current = { ...angles, name: "manual", label: "自定义 HOME" };
@@ -383,6 +405,7 @@ export function useCollector() {
     state,
     pair,
     changeMode,
+    resetController,
     reasonFor,
     live,
     pending,

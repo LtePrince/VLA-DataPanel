@@ -1,4 +1,5 @@
 .panel {
+  container-type: inline-size;
   padding: 15px var(--pad) 17px;
   margin-bottom: var(--gap);
 }
@@ -156,11 +157,63 @@
   width: 76px;
   font-family: var(--mono);
 }
-@media (max-width: 1020px) {
+.reset {
+  margin-left: auto;
+}
+.reset button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 10px;
+  color: #bdd4ee;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.reset button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.reset button:enabled:hover {
+  color: var(--accent);
+  background: #1f3650;
+  border-color: #73c3ef88;
+}
+.resetInfo {
+  padding: 12px 14px;
+  background: #14223a;
+  border-radius: 10px;
+}
+.resetInfo strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+.resetInfo > p {
+  margin: 6px 0 0;
+  line-height: 1.6;
+}
+p.receipt {
+  color: var(--good);
+}
+@container (max-width: 1150px) {
   .arm {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    row-gap: 8px;
+  }
+  .arm > .modes {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .reset {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .reset button {
+    min-height: 30px;
+    font-size: 12px;
   }
 }
 @media (max-width: 780px) {
