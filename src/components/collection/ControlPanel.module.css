@@ -163,11 +163,11 @@
   width: 76px;
   font-family: var(--mono);
 }
-.reset {
+.initialize {
   display: inline-flex;
   border-radius: 50%;
 }
-.reset button {
+.initialize button {
   display: grid;
   place-items: center;
   width: 36px;
@@ -176,24 +176,24 @@
   color: #bdd4ee;
   background: #19293f;
 }
-.reset button:disabled {
+.initialize button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
 }
-.reset button:enabled:is(:hover, :focus-visible) {
+.initialize button:enabled:is(:hover, :focus-visible) {
   color: var(--accent);
   background: #233e58;
 }
-.resetInfo {
+.initializeInfo {
   padding: 12px 14px;
   background: #14223a;
   border-radius: 10px;
 }
-.resetInfo strong {
+.initializeInfo strong {
   font-size: 14px;
   font-weight: 500;
 }
-.resetInfo > p {
+.initializeInfo > p {
   margin: 6px 0 0;
   line-height: 1.6;
 }

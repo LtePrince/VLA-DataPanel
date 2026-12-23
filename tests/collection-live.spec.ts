@@ -33,6 +33,11 @@ let offline = false;
 let occupied = false;
 let ready = true;
 let refuse = false;
+const initializedArm = {
+  initialized: true,
+  control_mode: "CAN_CTRL",
+  mode_feedback: "MOVE_MIT",
+};
 let initReply: Record<string, unknown> | undefined;
 let polls = 0;
 let autoMode: boolean | undefined;
@@ -181,7 +186,8 @@ const mock = createServer(async (req, res) => {
         res.writeHead(409).end(JSON.stringify({ detail: "模拟控制锁已占用" }));
         return;
       }
-      res.end(JSON.stringify({ side, reset_sent: true, ...initReply }));
+      if (!initReply) Object.assign(arms[side], readyArm());
+      res.end(JSON.stringify({ side, ...initializedArm, ...initReply }));
       return;
     }
     if (side && armPath?.[2] === "mode") {
@@ -962,7 +968,9 @@ test("窄屏悬停 SDK 与状态灯快速显示提示，移出或 Esc 后关闭"
   expect(writes).toEqual([]);
 });
 
-test("键盘聚焦状态灯显示模式要求，移开焦点后关闭", async ({ page }) => {
+test("键盘焦点从状态灯移至初始化图标时更新提示，离开后关闭", async ({
+  page,
+}) => {
   arms.left.mode_feedback = "MOVE_J";
   await openCollection(page);
   const light = page.getByRole("img", { name: /请切换至 MOVE_MIT/ });
@@ -973,6 +981,9 @@ test("键盘聚焦状态灯显示模式要求，移开焦点后关闭", async ({
   await page.keyboard.press("Tab");
   await expect(light).toBeFocused();
   await expect(tip).toContainText("请切换至 MOVE_MIT");
+  await page.keyboard.press("Tab");
+  await expect(modeButton(page, "left", "初始化机械臂")).toBeFocused();
+  await expect(tip).toContainText("初始化机械臂");
   await page.keyboard.press("Tab");
   await expect(tip).toBeHidden();
   expect(writes).toEqual([]);
@@ -1181,21 +1192,21 @@ test("丢失单臂反馈禁止启动录制和回位，保留停止录制与停�
 });
 
 const initializePath = "/api/arms/right/initialize";
-const resetConfirmation = { confirmed: true, power_off_confirmed: true };
+const initializeConfirmation = { confirmed: true, enable_hold_confirmed: true };
 
 test("双臂的圆形初始化图标在 WEB 左侧，悬停显示操作名称", async ({ page }) => {
   await openCollection(page, 1440);
   for (const side of ["left", "right"] as const) {
-    const reset = modeButton(page, side, "初始化控制器");
-    await expect(reset).toBeEnabled();
-    await expect(reset).toHaveText("");
-    await expect(reset.locator("svg")).toBeVisible();
-    await expect(reset).toHaveCSS("border-radius", "50%");
-    const icon = (await reset.boundingBox())!;
+    const initialize = modeButton(page, side, "初始化机械臂");
+    await expect(initialize).toBeEnabled();
+    await expect(initialize).toHaveText("");
+    await expect(initialize.locator("svg")).toBeVisible();
+    await expect(initialize).toHaveCSS("border-radius", "50%");
+    const icon = (await initialize.boundingBox())!;
     const web = (await modeButton(page, side, "WEB").boundingBox())!;
     expect(icon.width).toBe(icon.height);
     expect(icon.x + icon.width).toBeLessThanOrEqual(web.x);
-    await hoverTip(reset, /初始化控制器/);
+    await hoverTip(initialize, /初始化机械臂/);
     await page.mouse.move(1, 1);
     await expect(page.getByRole("tooltip")).toBeHidden();
   }
@@ -1203,9 +1214,9 @@ test("双臂的圆形初始化图标在 WEB 左侧，悬停显示操作名称", 
 });
 
 async function confirmInitialization(page: Page, side: ArmSide) {
-  await modeButton(page, side, "初始化控制器").click();
-  const dialog = page.getByRole("dialog", { name: /初始化控制器/ });
-  const submit = button(page, "确认复位");
+  await modeButton(page, side, "初始化机械臂").click();
+  const dialog = page.getByRole("dialog", { name: /初始化机械臂/ });
+  const submit = button(page, "确认初始化");
   const checks = dialog.getByRole("checkbox");
   await expect(checks).toHaveCount(2);
   await expect(submit).toBeDisabled();
@@ -1216,7 +1227,7 @@ async function confirmInitialization(page: Page, side: ArmSide) {
   return { dialog, submit };
 }
 
-test("MOVE_J 未到位仍可单独复位右臂，双确认后只发送一次且不切模式", async ({
+test("MOVE_J 未到位仍可初始化右臂，双确认后只发送一次并核对模式", async ({
   page,
 }) => {
   Object.assign(arms.right, {
@@ -1231,25 +1242,41 @@ test("MOVE_J 未到位仍可单独复位右臂，双确认后只发送一次且�
   await expect(dialog).toHaveAccessibleName(/右臂（主臂）/);
   await expect(dialog).toContainText(/急停/);
   await expect(dialog).toContainText(/下坠/);
+  await expect(dialog).toContainText("使能七轴");
+  await expect(dialog).toContainText("持位约 1 秒");
   await expect(dialog.getByRole("spinbutton")).toHaveCount(0);
   expect(writes).toEqual([]);
-  await submit.evaluate((node: HTMLButtonElement) => {
-    node.click();
-    node.click();
+  const gate = Promise.withResolvers<void>();
+  await page.route("**" + initializePath, async (route) => {
+    await gate.promise;
+    await route.continue();
   });
-  await expect(dialog.getByRole("status")).toContainText("复位请求已发送");
-  await expect(dialog).not.toContainText(/复位成功|初始化完成/);
+  try {
+    await submit.evaluate((node: HTMLButtonElement) => {
+      node.click();
+      node.click();
+    });
+    await expect(button(page, "初始化中…")).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeVisible();
+  } finally {
+    gate.resolve();
+  }
+  await expect(dialog.getByRole("status")).toContainText("已完成初始化");
+  await expect(dialog.getByRole("status")).toContainText("持位已结束");
   await button(page, "完成").click();
-  for (const mode of ["WEB", "MOVE_J"]) {
+  for (const mode of ["CAN", "MOVE_MIT"]) {
     await expect(modeButton(page, "right", mode)).toHaveAttribute(
       "aria-pressed",
       "true",
     );
   }
-  expect(writes).toEqual([{ path: initializePath, body: resetConfirmation }]);
+  expect(writes).toEqual([
+    { path: initializePath, body: initializeConfirmation },
+  ]);
 });
 
-test("关节反馈中断不限制单臂复位，取消确认不发送请求", async ({ page }) => {
+test("关节反馈中断可申请初始化，取消确认不发送请求", async ({ page }) => {
   arms.left.online = false;
   await openCollection(page);
   await expect(modeButton(page, "left", "WEB")).toBeDisabled();
@@ -1257,14 +1284,17 @@ test("关节反馈中断不限制单臂复位，取消确认不发送请求", as
   await page.keyboard.press("Escape");
   expect(writes).toEqual([]);
   const { dialog, submit } = await confirmInitialization(page, "left");
+  await expect(dialog).toContainText("暂无关节反馈");
   await submit.click();
-  await expect(dialog.getByRole("status")).toContainText("复位请求已发送");
+  await expect(dialog.getByRole("status")).toContainText("已完成初始化");
   expect(writes).toEqual([
-    { path: "/api/arms/left/initialize", body: resetConfirmation },
+    { path: "/api/arms/left/initialize", body: initializeConfirmation },
   ]);
 });
 
-test("控制锁被占用、任务启动或采集状态离线后复位确认失效", async ({ page }) => {
+test("控制锁被占用、任务启动或采集状态离线后初始化确认失效", async ({
+  page,
+}) => {
   await openCollection(page);
   for (const change of [
     () => (occupied = true),
@@ -1275,7 +1305,7 @@ test("控制锁被占用、任务启动或采集状态离线后复位确认失�
     const { submit } = await confirmInitialization(page, "left");
     change();
     await expect(submit).toBeDisabled();
-    const entry = modeButton(page, "left", "初始化控制器");
+    const entry = modeButton(page, "left", "初始化机械臂");
     await expect(entry).toBeDisabled();
     occupied = homing = offline = false;
     shadowState = "off";
@@ -1286,7 +1316,7 @@ test("控制锁被占用、任务启动或采集状态离线后复位确认失�
   expect(writes).toEqual([]);
 });
 
-test("复位失败后不自动重试，同一弹窗不能再次提交", async ({ page }) => {
+test("初始化失败后不自动重试，同一弹窗不能再次提交", async ({ page }) => {
   refuse = true;
   await openCollection(page);
   const { dialog, submit } = await confirmInitialization(page, "right");
@@ -1296,19 +1326,22 @@ test("复位失败后不自动重试，同一弹窗不能再次提交", async ({
   expect(writes.map((item) => item.path)).toEqual([initializePath]);
 });
 
-test("复位代理仅转发同源双确认请求，拒绝不符的侧别或发送结果", async ({
+test("初始化代理只转发同源双确认请求，拒绝旧请求和不符的模式回读", async ({
   request,
   baseURL,
 }) => {
   const headers = { Origin: baseURL! };
   const post = (patch = {}, path = initializePath) =>
-    request.post(path, { headers, data: { ...resetConfirmation, ...patch } });
+    request.post(path, {
+      headers,
+      data: { ...initializeConfirmation, ...patch },
+    });
   expect((await request.get(initializePath)).status()).toBe(405);
   expect(
     (
       await request.post(initializePath, {
         headers: { Origin: "https://example.org" },
-        data: resetConfirmation,
+        data: initializeConfirmation,
       })
     ).status(),
   ).toBe(403);
@@ -1317,27 +1350,39 @@ test("复位代理仅转发同源双确认请求，拒绝不符的侧别或发�
   for (const patch of [
     { confirmed: false },
     { confirmed: 1 },
-    { power_off_confirmed: undefined },
-    { power_off_confirmed: false },
-    { power_off_confirmed: "true" },
+    { enable_hold_confirmed: undefined },
+    { enable_hold_confirmed: undefined, power_off_confirmed: true },
+    { power_off_confirmed: true },
+    { enable_hold_confirmed: false },
+    { enable_hold_confirmed: "true" },
     { speed_percent: 50 },
     { control_mode: "CAN_CTRL" },
   ]) {
     expect((await post(patch)).status()).toBe(400);
   }
   expect(writes).toEqual([]);
-  for (const invalid of [
+  const invalidReplies = [
     { side: "left" },
-    { reset_sent: false },
-    { reset_sent: 1 },
-  ]) {
+    { initialized: false },
+    { initialized: 1 },
+    {
+      initialized: undefined,
+      control_mode: undefined,
+      mode_feedback: undefined,
+      reset_sent: true,
+    },
+    { control_mode: "ETHERNET_CONTROL_MODE" },
+    { mode_feedback: "MOVE_J" },
+    { mode_feedback: undefined },
+  ];
+  for (const invalid of invalidReplies) {
     initReply = invalid;
     expect((await post()).status()).toBe(502);
   }
-  expect(writes).toHaveLength(3);
+  expect(writes).toHaveLength(invalidReplies.length);
   initReply = { ignored: "internal" };
   const accepted = await post();
   expect(accepted.status()).toBe(200);
   expect(accepted.headers()["cache-control"]).toContain("no-store");
-  expect(await accepted.json()).toEqual({ side: "right", reset_sent: true });
+  expect(await accepted.json()).toEqual({ side: "right", ...initializedArm });
 });

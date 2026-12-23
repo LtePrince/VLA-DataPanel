@@ -1,7 +1,10 @@
 import "server-only";
 import { armApi } from "@/lib/api/routes";
 import { validModeRequest } from "@/lib/armMode";
-import { validResetRequest, validResetReply } from "@/lib/armReset";
+import {
+  validInitializeRequest,
+  validInitializeReply,
+} from "@/lib/armInitialization";
 import { backendOrigin } from "@/lib/server/query";
 
 const headers = { "Cache-Control": "no-store" };
@@ -39,17 +42,19 @@ export async function postArm(
   const body: unknown = await request.json().catch(() => null);
   const initialize = action === "initialize";
   const input = initialize
-    ? validResetRequest(body) && body
+    ? validInitializeRequest(body) && body
     : validModeRequest(body) && body;
   if (!input)
     return failure(
       400,
-      initialize ? "请确认现场条件和断力风险" : "请确认目标模式与速度比例",
+      initialize
+        ? "请确认现场条件及使能和持位风险"
+        : "请确认目标模式与速度比例",
     );
   const base = backendOrigin(process.env.DATACENTER_BACKEND_URL);
   if (!base) return failure(503, "未配置 DataCenter");
   const unknown = initialize
-    ? "复位请求发送结果未知，请核对机械臂反馈"
+    ? "初始化结果未确认，请核对机械臂反馈"
     : "切换结果未确认，请核对机械臂反馈";
   try {
     const result = await fetch(new URL(armApi[action](side), base), {
@@ -58,7 +63,10 @@ export async function postArm(
       body: JSON.stringify(input),
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(5000)]),
+      signal: AbortSignal.any([
+        request.signal,
+        AbortSignal.timeout(initialize ? 15000 : 5000),
+      ]),
     });
     const reply = await result.json();
     if (!result.ok)
@@ -67,9 +75,13 @@ export async function postArm(
         typeof reply?.detail === "string" ? reply.detail : unknown,
       );
     if (result.status !== 200) return failure(502, unknown);
-    if ("power_off_confirmed" in input) {
-      if (!validResetReply(reply, side)) return failure(502, unknown);
-      return Response.json({ side, reset_sent: true }, { headers });
+    if ("enable_hold_confirmed" in input) {
+      if (!validInitializeReply(reply, side)) return failure(502, unknown);
+      const { initialized, control_mode, mode_feedback } = reply;
+      return Response.json(
+        { side, initialized, control_mode, mode_feedback },
+        { headers },
+      );
     }
     if (
       reply?.control_mode !== input.control_mode ||

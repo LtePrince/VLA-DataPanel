@@ -18,10 +18,7 @@ import {
 import type { CollectorState } from "@/lib/collector";
 import type { ArmSide } from "@/lib/api/routes";
 import { Modal } from "./CollectorDialog";
-import {
-  InitializeController,
-  type ResetController,
-} from "./InitializeController";
+import { InitializeArm, type InitializeAction } from "./InitializeArm";
 import styles from "./ControlPanel.module.css";
 import common from "./Collector.module.css";
 
@@ -88,8 +85,8 @@ export function ControlPanel({
   live,
   pending,
   onApply,
-  onReset,
-}: Props & { onReset: ResetController }) {
+  onInitialize,
+}: Props & { onInitialize: InitializeAction }) {
   const [selection, setSelection] = useState<Selection>();
   const autoMode = state?.sdk_auto_motion_mode;
   const sdkStatus =
@@ -156,13 +153,13 @@ export function ControlPanel({
                   }
                 />
               </div>
-              <InitializeController
+              <InitializeArm
                 side={side}
                 reading={reading}
                 state={state}
                 live={live}
                 pending={pending}
-                onReset={onReset}
+                onInitialize={onInitialize}
               />
               <div
                 className={styles.modes}

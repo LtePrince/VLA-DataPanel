@@ -66,9 +66,9 @@
 
 [ControlPanel](../../src/components/collection/ControlPanel.tsx) 负责单臂组合模式选择与确认。SDK 自动切换配置取自采集状态接口的 `sdk_auto_motion_mode`，仅展示，未增加设置接口。现场模式不从关节反馈推断此值，缺少字段时显示未知状态。图标的可访问名称与悬停提示同步更新。演示模式使用 `false`。[usePairFeedback](../../src/components/arm/usePairFeedback.ts) 并发读取左右臂，每次完成后等待 400 ms，单轮超时 800 ms。缺失、过期、错侧反馈和未提供检查结果的旧接口都不能授权启动。原始 ETHERNET_CONTROL_MODE 仅在展示时映射成 WEB_MODE。采集按钮和确认框同时使用任务状态及 [startupBlock](../../src/components/arm/control.ts) 的判断。仅在启动影子模式且前置检查通过后，`alignmentIssue` 比较左右臂七个对应关节的角度。最大差值超过 3° 时返回回位提示和实测差值，分别用作悬停框的标题和正文。停止和预览独立于机械臂的启动检查。
 
-[InitializeController](../../src/components/collection/InitializeController.tsx) 独立处理单臂复位。仅依据采集台任务和软件控制锁判断操作许可，关节反馈不参与判断。每次打开弹窗都要重新确认。请求发出后锁定弹窗，失败时保留错误且不允许重发。[useCollector](../../src/components/collection/useCollector.ts) 提交后刷新双臂反馈和采集状态，演示模式跳过网络请求。
+[InitializeArm](../../src/components/collection/InitializeArm.tsx) 独立处理单臂初始化。前端依据采集任务和软件控制锁决定入口是否可用，普通模式切换的到位条件不影响初始化。每次打开弹窗都要重新确认。请求发出后锁定弹窗，失败时保留错误并禁止重发。[useCollector](../../src/components/collection/useCollector.ts) 在请求结束后刷新双臂反馈和采集状态。演示模式跳过网络请求。
 
-人工模式切换和复位共用 [postArm](../../src/lib/server/postArm.ts) 校验同源、侧别、请求体与响应。仅允许无查询参数的 JSON POST，最大 512 字节，转发超时 5 秒。[复位契约](../../src/lib/armReset.ts) 只接受 `confirmed` 和 `power_off_confirmed` 两个布尔真值。仅上游返回 200、`side` 与目标臂一致且 `reset_sent` 为布尔真值时，页面才显示请求已发送。没有自动重试或复位完成推断。
+人工模式切换与初始化共用 [postArm](../../src/lib/server/postArm.ts) 校验同源、侧别、请求体与响应。仅允许无查询参数的 JSON POST，最大 512 字节。[初始化契约](../../src/lib/armInitialization.ts) 只接受 `confirmed` 和 `enable_hold_confirmed` 两个布尔真值，拒绝旧请求。代理转发时限 15 秒，浏览器时限 17 秒。仅上游返回 200、`side` 与所选臂一致、`initialized` 为布尔真值且 `control_mode` 和 `mode_feedback` 分别为 `CAN_CTRL` 和 `MOVE_MIT` 时显示已完成。此回执只代表本次初始化，后续任务仍须重新读取反馈。
 
 模式请求由 [armMode.ts](../../src/lib/armMode.ts) 校验原来源、原运动模式、目标来源、目标运动模式、速度比例和明确确认。只允许两个来源与两种运动模式，至少一项改变。代理仅接收同源 JSON，转发时限 5 秒，响应必须为 200 且来源与运动模式均匹配。请求结束后重新读取双臂状态，不在本地预测成功或自动启动任务。
 
@@ -80,7 +80,7 @@
 | ------------------------------------ | ------------------------ | ---------------------------------- | -------------------------------------- |
 | `/api/arms/{side}/joints`            | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/joints`          | 七轴反馈、法兰位姿、控制器状态和协作锁 |
 | `/api/arms/{side}/mode`              | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/mode`            | POST 单臂人工切换并核对反馈            |
-| `/api/arms/{side}/initialize`        | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/initialize`      | POST 单次复位，仅确认是否发出          |
+| `/api/arms/{side}/initialize`        | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/initialize`      | POST 单臂初始化并核对完成回执          |
 | `/api/v1/collector/state`            | `DATACENTER_BACKEND_URL` | `/api/collection/state`            | 只读采集、锁、影子和预览状态           |
 | `/api/v1/collector/home`             | `DATACENTER_BACKEND_URL` | `/api/collection/home`             | GET 读角度、POST 保存                  |
 | `/api/v1/collector/actions/{action}` | `DATACENTER_BACKEND_URL` | `/api/collection/actions/{action}` | POST 提交白名单动作                    |

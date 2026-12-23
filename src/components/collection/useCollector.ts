@@ -4,7 +4,10 @@ import { usePairFeedback } from "@/components/arm/usePairFeedback";
 import { controlBlock, startupBlock } from "@/components/arm/control";
 import { armApi, collectorApi, type ArmSide } from "@/lib/api/routes";
 import type { Mode, ModeRequest } from "@/lib/armMode";
-import { validResetReply, type ResetRequest } from "@/lib/armReset";
+import {
+  validInitializeReply,
+  type InitializeRequest,
+} from "@/lib/armInitialization";
 import { samples, sampleReadings } from "@/components/arm/samples";
 import {
   blockedReason,
@@ -365,7 +368,7 @@ export function useCollector() {
     }
   }
 
-  async function resetController(side: ArmSide, input: ResetRequest) {
+  async function initializeArm(side: ArmSide, input: InitializeRequest) {
     const blocked = controlBlock(state, side);
     if (blocked || pending || revision !== actionId.current)
       throw new Error(blocked || "操作处理中");
@@ -375,11 +378,11 @@ export function useCollector() {
     try {
       const result = await json(
         armApi.initialize(side),
-        AbortSignal.timeout(6500),
+        AbortSignal.timeout(17000),
         input,
       );
-      if (!validResetReply(result, side))
-        throw new Error("复位请求发送结果未知，请核对实际状态");
+      if (!validInitializeReply(result, side))
+        throw new Error("初始化结果未确认，请核对实际状态");
     } finally {
       refresh();
       reload(id);
@@ -405,7 +408,7 @@ export function useCollector() {
     state,
     pair,
     changeMode,
-    resetController,
+    initializeArm,
     reasonFor,
     live,
     pending,

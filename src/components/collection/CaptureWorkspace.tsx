@@ -103,7 +103,7 @@ export function CaptureWorkspace() {
     state,
     pair,
     changeMode,
-    resetController,
+    initializeArm,
     reasonFor,
     live,
     offline,
@@ -226,7 +226,7 @@ export function CaptureWorkspace() {
         pending={pending}
         live={live}
         onApply={changeMode}
-        onReset={resetController}
+        onInitialize={initializeArm}
       />
       <div className={styles.workspace}>
         <section aria-label="采集控制" className={`panel ${styles.console}`}>

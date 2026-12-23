@@ -3,15 +3,18 @@ import { RotateCcw, TriangleAlert } from "lucide-react";
 import { armNames, controlBlock, controlLabel } from "@/components/arm/control";
 import type { Reading } from "@/components/arm/useArmFeedback";
 import type { ArmSide } from "@/lib/api/routes";
-import { validResetRequest, type ResetRequest } from "@/lib/armReset";
+import {
+  validInitializeRequest,
+  type InitializeRequest,
+} from "@/lib/armInitialization";
 import type { CollectorState } from "@/lib/collector";
 import { Modal } from "./CollectorDialog";
 import styles from "./ControlPanel.module.css";
 import common from "./Collector.module.css";
 
-export type ResetController = (
+export type InitializeAction = (
   side: ArmSide,
-  command: ResetRequest,
+  command: InitializeRequest,
 ) => Promise<void>;
 
 type Props = {
@@ -20,34 +23,34 @@ type Props = {
   state?: CollectorState;
   pending: boolean;
   live: boolean;
-  onReset: ResetController;
+  onInitialize: InitializeAction;
 };
 
-export function InitializeController({
+export function InitializeArm({
   side,
   reading,
   state,
   pending,
   live,
-  onReset,
+  onInitialize,
 }: Props) {
   const [open, setOpen] = useState(false);
-  // 只看采集台的任务和软件锁。缺少关节反馈时仍能发起人工复位。
+  // 只看采集台的任务和软件锁。缺少关节反馈时仍能发起人工初始化。
   const blocked = pending ? "操作处理中" : controlBlock(state, side);
   return (
     <>
       <span
-        className={styles.reset}
-        data-tooltip-label={blocked ? "初始化控制器" : undefined}
+        className={styles.initialize}
+        data-tooltip-label={blocked ? "初始化机械臂" : undefined}
         data-tooltip={blocked ?? undefined}
         data-tooltip-tone="warning"
         tabIndex={blocked ? 0 : undefined}
       >
         <button
           type="button"
-          aria-label="初始化控制器"
+          aria-label="初始化机械臂"
           aria-haspopup="dialog"
-          data-tooltip={blocked ? undefined : "初始化控制器"}
+          data-tooltip={blocked ? undefined : "初始化机械臂"}
           disabled={!!blocked}
           onClick={() => setOpen(true)}
         >
@@ -55,12 +58,12 @@ export function InitializeController({
         </button>
       </span>
       {open && (
-        <ConfirmReset
+        <ConfirmInitialization
           side={side}
           reading={reading}
           live={live}
           blocked={blocked}
-          onReset={onReset}
+          onInitialize={onInitialize}
           onClose={() => setOpen(false)}
         />
       )}
@@ -68,37 +71,38 @@ export function InitializeController({
   );
 }
 
-function ConfirmReset({
+function ConfirmInitialization({
   side,
   reading,
   live,
   blocked,
-  onReset,
+  onInitialize,
   onClose,
 }: Omit<Props, "state" | "pending"> & {
   blocked: string | null;
   onClose: () => void;
 }) {
   const [confirmed, setConfirmed] = useState(false);
-  const [supported, setSupported] = useState(false);
-  const [phase, setPhase] = useState<"confirm" | "sending" | "sent">("confirm");
+  const [holdConfirmed, setHoldConfirmed] = useState(false);
+  const [phase, setPhase] = useState<"confirm" | "running" | "done">("confirm");
   const [error, setError] = useState("");
-  const sent = useRef(false);
-  const saving = phase === "sending";
+  const submitted = useRef(false);
+  const saving = phase === "running";
   // 失锁、任务变化或采集台断线后，不能复用旧确认。
   if (phase === "confirm" && !error && blocked)
     setError(blocked + "，请关闭后重新确认");
-  const input = { confirmed, power_off_confirmed: supported };
-  const disabled = saving || !!error || !!blocked || !validResetRequest(input);
+  const input = { confirmed, enable_hold_confirmed: holdConfirmed };
+  const disabled =
+    saving || !!error || !!blocked || !validInitializeRequest(input);
   const arm = reading?.feedback;
 
   async function submit() {
-    if (sent.current || disabled || !validResetRequest(input)) return;
-    sent.current = true;
-    setPhase("sending");
+    if (submitted.current || disabled || !validInitializeRequest(input)) return;
+    submitted.current = true;
+    setPhase("running");
     try {
-      await onReset(side, input);
-      setPhase("sent");
+      await onInitialize(side, input);
+      setPhase("done");
     } catch (e) {
       setError((e as Error).message);
       setPhase("confirm");
@@ -107,7 +111,7 @@ function ConfirmReset({
 
   return (
     <Modal
-      title={armNames[side] + " · 初始化控制器"}
+      title={armNames[side] + " · 初始化机械臂"}
       locked={saving}
       onClose={onClose}
     >
@@ -116,12 +120,12 @@ function ConfirmReset({
           ? `当前 · ${controlLabel(arm.control_mode)} / ${arm.mode_feedback}`
           : "暂无关节反馈，请在现场核对设备状态"}
       </p>
-      {phase === "sent" ? (
+      {phase === "done" ? (
         <>
           <p role="status" className={styles.receipt}>
             {live
-              ? "复位请求已发送，请核对实际状态"
-              : "已模拟复位，未发送硬件指令"}
+              ? "已完成初始化。持位已结束，控制锁已释放，请继续可靠支撑机械臂。"
+              : "已模拟初始化，未发送硬件指令"}
           </p>
           <footer className={common.footer}>
             <button type="button" onClick={onClose}>
@@ -131,17 +135,21 @@ function ConfirmReset({
         </>
       ) : (
         <>
-          <div className={styles.resetInfo}>
-            <strong>单次复位 · SDK reset()</strong>
+          <div className={styles.initializeInfo}>
+            <strong>目标模式 · CAN / MOVE_MIT</strong>
             <p>
-              仅在机械臂已使能且处于急停状态时生效，其他状态下控制器可能忽略请求。不会自动急停或切换模式。
+              按固件恢复或等待 CAN 推流，核对反馈、清除关节错误，按需使能七轴。
+            </p>
+            <p>
+              切换模式后按实测姿态持位约 1 秒，随后停止发送并释放控制锁。不会回
+              HOME、操作夹爪或自动断力复位。
             </p>
           </div>
           <div className={styles.safety}>
             <p className={common.warning}>
               <TriangleAlert size={14} aria-hidden="true" />
               {live
-                ? "复位生效时立即断力，悬空的机械臂会下坠。"
+                ? "将使能并发送持位目标，机械臂可能移动或下坠。"
                 : "演示操作，不会发送硬件指令。"}
             </p>
             <label className={common.check}>
@@ -151,16 +159,16 @@ function ConfirmReset({
                 disabled={saving || !!error}
                 onChange={(event) => setConfirmed(event.target.checked)}
               />
-              其他控制已停止，运动范围内无人
+              上位机任务已终止，其他控制已停止
             </label>
             <label className={common.check}>
               <input
                 type="checkbox"
-                checked={supported}
+                checked={holdConfirmed}
                 disabled={saving || !!error}
-                onChange={(event) => setSupported(event.target.checked)}
+                onChange={(event) => setHoldConfirmed(event.target.checked)}
               />
-              机械臂已可靠支撑，我已了解断力下坠风险
+              机械臂静止且已撑稳，周围无人，急停可用
             </label>
           </div>
           {error && (
@@ -178,7 +186,7 @@ function ConfirmReset({
               disabled={disabled}
               onClick={submit}
             >
-              {saving ? "正在发送…" : "确认复位"}
+              {saving ? "初始化中…" : "确认初始化"}
             </button>
           </footer>
         </>
