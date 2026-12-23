@@ -38,17 +38,20 @@ export function InitializeController({
     <>
       <span
         className={styles.reset}
+        data-tooltip-label={blocked ? "初始化控制器" : undefined}
         data-tooltip={blocked ?? undefined}
         data-tooltip-tone="warning"
         tabIndex={blocked ? 0 : undefined}
       >
         <button
           type="button"
+          aria-label="初始化控制器"
+          aria-haspopup="dialog"
+          data-tooltip={blocked ? undefined : "初始化控制器"}
           disabled={!!blocked}
           onClick={() => setOpen(true)}
         >
-          <RotateCcw size={14} aria-hidden="true" />
-          初始化控制器
+          <RotateCcw size={18} aria-hidden="true" />
         </button>
       </span>
       {open && (

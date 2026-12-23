@@ -1183,6 +1183,25 @@ test("丢失单臂反馈禁止启动录制和回位，保留停止录制与停�
 const initializePath = "/api/arms/right/initialize";
 const resetConfirmation = { confirmed: true, power_off_confirmed: true };
 
+test("双臂的圆形初始化图标在 WEB 左侧，悬停显示操作名称", async ({ page }) => {
+  await openCollection(page, 1440);
+  for (const side of ["left", "right"] as const) {
+    const reset = modeButton(page, side, "初始化控制器");
+    await expect(reset).toBeEnabled();
+    await expect(reset).toHaveText("");
+    await expect(reset.locator("svg")).toBeVisible();
+    await expect(reset).toHaveCSS("border-radius", "50%");
+    const icon = (await reset.boundingBox())!;
+    const web = (await modeButton(page, side, "WEB").boundingBox())!;
+    expect(icon.width).toBe(icon.height);
+    expect(icon.x + icon.width).toBeLessThanOrEqual(web.x);
+    await hoverTip(reset, /初始化控制器/);
+    await page.mouse.move(1, 1);
+    await expect(page.getByRole("tooltip")).toBeHidden();
+  }
+  expect(writes).toEqual([]);
+});
+
 async function confirmInitialization(page: Page, side: ArmSide) {
   await modeButton(page, side, "初始化控制器").click();
   const dialog = page.getByRole("dialog", { name: /初始化控制器/ });

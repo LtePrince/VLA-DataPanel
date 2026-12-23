@@ -156,6 +156,14 @@ export function ControlPanel({
                   }
                 />
               </div>
+              <InitializeController
+                side={side}
+                reading={reading}
+                state={state}
+                live={live}
+                pending={pending}
+                onReset={onReset}
+              />
               <div
                 className={styles.modes}
                 data-tooltip={blocked ?? undefined}
@@ -180,14 +188,6 @@ export function ControlPanel({
                   }}
                 />
               </div>
-              <InitializeController
-                side={side}
-                reading={reading}
-                state={state}
-                live={live}
-                pending={pending}
-                onReset={onReset}
-              />
             </div>
           );
         })}

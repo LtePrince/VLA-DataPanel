@@ -1,5 +1,4 @@
 .panel {
-  container-type: inline-size;
   padding: 15px var(--pad) 17px;
   margin-bottom: var(--gap);
 }
@@ -10,12 +9,16 @@
   display: flex;
   align-items: center;
 }
-.arm,
-.heading {
-  justify-content: space-between;
-  gap: 12px;
+.arm {
+  container-type: inline-size;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.arm > .modes {
+  margin-left: auto;
 }
 .heading {
+  justify-content: space-between;
   margin-bottom: 13px;
 }
 .sdk {
@@ -55,10 +58,13 @@
 .arms {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 var(--pad);
+  column-gap: calc(2 * var(--pad));
+  position: relative;
 }
-.arm + .arm {
-  padding-left: var(--pad);
+.arms::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 50%;
   border-left: 1px solid var(--border);
 }
 .name {
@@ -158,28 +164,25 @@
   font-family: var(--mono);
 }
 .reset {
-  margin-left: auto;
+  display: inline-flex;
+  border-radius: 50%;
 }
 .reset button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 34px;
-  padding: 5px 10px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
   color: #bdd4ee;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  white-space: nowrap;
-  font-size: 13px;
+  background: #19293f;
 }
 .reset button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
 }
-.reset button:enabled:hover {
+.reset button:enabled:is(:hover, :focus-visible) {
   color: var(--accent);
-  background: #1f3650;
-  border-color: #73c3ef88;
+  background: #233e58;
 }
 .resetInfo {
   padding: 12px 14px;
@@ -197,33 +200,36 @@
 p.receipt {
   color: var(--good);
 }
-@container (max-width: 1150px) {
-  .arm {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    row-gap: 8px;
+@container (max-width: 470px) {
+  .name {
+    flex-basis: 100%;
   }
   .arm > .modes {
-    grid-column: 1 / -1;
-    grid-row: 2;
+    margin-left: 0;
   }
-  .reset {
-    grid-row: 1;
-    grid-column: 2;
+}
+@container (max-width: 350px) {
+  .arm > .modes {
+    gap: 6px;
+    flex: 1;
   }
-  .reset button {
-    min-height: 30px;
+  .arm > .modes > div {
+    flex: 1;
+  }
+  .arm > .modes button {
+    flex: 1;
+    min-width: auto;
+    padding-inline: 5px;
     font-size: 12px;
   }
 }
 @media (max-width: 780px) {
   .arms {
     grid-template-columns: 1fr;
+    row-gap: 14px;
   }
-  .arm + .arm {
-    border: none;
-    padding: 0;
-    margin-top: 14px;
+  .arms::before {
+    display: none;
   }
   .heading h2 {
     font-size: 14px;
