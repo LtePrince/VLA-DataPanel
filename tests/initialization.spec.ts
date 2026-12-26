@@ -49,11 +49,12 @@ const views = [
   ["数据管理", "/data"],
   ["模型版本管理", "/models"],
   ["模型推理", "/inference"],
+  ["程序日志", "/logs"],
   ["设置", "/settings"],
 ] as const;
 
 for (const width of [1280, 375]) {
-  test(`六个业务页均可从导航访问，演示不请求设备，宽度 ${width}`, async ({
+  test(`七个业务页均可从导航访问，演示不请求设备，宽度 ${width}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 820 });
@@ -65,7 +66,9 @@ for (const width of [1280, 375]) {
     await page.goto("/");
     for (const [name, path] of views) {
       const nav = page.getByRole("navigation", { name: "主导航" });
-      await expect(nav.getByRole("link")).toHaveCount(6);
+      await expect(nav.getByRole("link")).toHaveText(
+        views.map(([title]) => title),
+      );
       const link = nav.getByRole("link", { name });
       await link.click();
       await expect(page).toHaveURL(path);
@@ -89,6 +92,8 @@ for (const width of [1280, 375]) {
       } else {
         await expect(scene).toHaveCount(0);
         await expect(page.locator("main img, main canvas")).toHaveCount(0);
+        if (path === "/logs")
+          await expect(page.getByRole("main")).toContainText("未配置");
       }
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),

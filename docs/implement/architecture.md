@@ -8,13 +8,14 @@
 
 | 位置                                                                                                       | 职责                                                                                           |
 | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| [src/app](../../src/app)                                                                                   | 注册六页、布局、全局样式与 Route Handlers。使用查询参数的页面在 Suspense 中读取参数。          |
+| [src/app](../../src/app)                                                                                   | 注册七页、布局、全局样式与 Route Handlers。使用查询参数的页面在 Suspense 中读取参数。          |
 | [components/layout](../../src/components/layout)                                                           | 顶部导航、时钟、全屏、演示说明、星空背景及通用页标题。状态页单独组合带左右臂选择的标题。       |
 | [components/arm](../../src/components/arm)                                                                 | ArmStatus 组装三维视图、状态卡片和关节表，useArmFeedback 管理查询和反馈状态。                  |
 | [components/collection](../../src/components/collection)                                                   | 现场控制、预览、HOME 弹窗、状态轮询及演示批次。                                                |
 | [components/data](../../src/components/data)                                                               | 批次列表和质检详情。用 `/data?batch=…` 定位批次。                                              |
 | [lib/samples](../../src/lib/samples)                                                                       | 共享演示批次、存储适配器与模型版本。原始判定和复核分开保留，锁定记录的原判优先。               |
 | [components/models](../../src/components/models) 与 [components/inference](../../src/components/inference) | 用 `/inference?model=…` 传递版本 ID，按动作索引读取预设输出，不运行推理。                      |
+| [components/logs](../../src/components/logs)                                                               | 读取两种服务的日志、翻页、过滤、滚动跟随和导出。                                               |
 | [components/settings](../../src/components/settings)                                                       | 显示偏好、恢复默认值、浏览器存储订阅。                                                         |
 | [lib/api/routes.ts](../../src/lib/api/routes.ts)                                                           | 提供按机械臂、采集、管理分组的同源 URL，统一编码录像 ID。                                      |
 | [lib/server/query.ts](../../src/lib/server/query.ts)                                                       | 仅读取服务端环境配置，限定上游、校验参数、处理取消、超时与错误。                               |
@@ -72,9 +73,19 @@
 
 模式请求由 [armMode.ts](../../src/lib/armMode.ts) 校验原来源、原运动模式、目标来源、目标运动模式、速度比例和明确确认。只允许两个来源与两种运动模式，至少一项改变。代理仅接收同源 JSON，转发时限 5 秒，响应必须为 200 且来源与运动模式均匹配。请求结束后重新读取双臂状态，不在本地预测成功或自动启动任务。
 
+## 本机程序日志
+
+[`GET /api/v1/logs`](../../src/app/api/v1/logs/route.ts) 由 Next.js 直接读取同机同用户的 systemd 日志。只在 `DATACENTER_BACKEND_URL` 配置为回环地址时启用。DataCenter 无需在线，查看日志也不会产生额外的 DataCenter HTTP 访问记录。接口执行同源检查，禁用缓存。只有 `source=datacenter` 和 `source=datapanel` 两个来源，可选一个 `before` 或 `after` 游标。其他参数和重复参数返回 400。
+
+[日志读取模块](../../src/lib/server/journal.ts) 用 `execFile` 调用固定路径的 `journalctl --user`，服务名由服务器映射。使用 JSON 全文输出，保留消息、时间、优先级和游标。默认或向前翻页时反向查询，向后追踪时正向查询。含游标查询会校验首条记录并去掉重复项，位置失效时返回 410。每页按时间正序返回最多 200 条，多取一条判断该方向是否还有内容。请求取消时终止子进程，执行上限 5 秒。
+
+[useProgramLogs](../../src/components/logs/useProgramLogs.ts) 每次读取结束后间隔 1 秒继续，追赶多页积压时缩短为 50 毫秒。切换来源、隐藏页面、暂停或离开时取消自动请求。浏览器保留 2000 条滚动窗口，旧记录仍可通过游标重新读取。日志正文使用纯文本渲染，不解析 HTML。
+
+[日志分级](../../src/lib/logs.ts) 在浏览器按原始顺序处理已加载的记录。错误级别前缀、Python 异常和 journal 优先级 0 至 3 归入 ERROR，WARN、WARNING 和优先级 4 归入 WARNING，其余归入 INFO。识别 Python 堆栈时，独立成行的文件位置和后续缩进代码归入 ERROR。列表、条数和导出共用级别与关键词的筛选结果。切换级别不会改变轮询和翻页位置。
+
 ## 路由映射
 
-浏览器只访问本站。通过服务端环境变量为两个上游分别设置 HTTP(S) 源地址，包括协议、主机和端口。地址示例见 [.env.example](../../.env.example)。留空可以独立运行六个页面。
+浏览器只访问本站。通过服务端环境变量为两个上游分别设置 HTTP(S) 源地址，包括协议、主机和端口。地址示例见 [.env.example](../../.env.example)。留空可以独立打开七个页面。
 
 | 本站路径                             | 环境变量                 | Python 服务路径                    | 内容                                   |
 | ------------------------------------ | ------------------------ | ---------------------------------- | -------------------------------------- |

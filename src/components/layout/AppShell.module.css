@@ -69,7 +69,7 @@
 .nav {
   align-self: stretch;
   align-items: stretch;
-  gap: clamp(15px, 2.4vw, 44px);
+  gap: clamp(15px, 2vw, 36px);
 }
 .nav a {
   position: relative;
@@ -191,7 +191,7 @@
     --focus: 58%;
   }
 }
-@media (max-width: 1000px) {
+@media (max-width: 1050px) {
   .top {
     flex-wrap: wrap;
     gap: 0;
@@ -229,13 +229,16 @@
     height: 31px;
   }
   .nav {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 2px 8px;
+    flex-wrap: wrap;
+    gap: 2px 0;
     height: 83px;
   }
   .nav a {
+    flex: 1 0 auto;
     font-size: 13px;
+  }
+  .nav a:nth-child(-n + 3) {
+    flex-basis: 33.33%;
   }
   .nav a[aria-current]::after {
     inset: auto 21% -1px;

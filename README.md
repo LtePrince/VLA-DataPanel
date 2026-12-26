@@ -1,6 +1,6 @@
 # VLA-DataPanel
 
-面向机器人抓取示范的 React + Next.js 工作台。顶部导航包括机械臂状态、数据采集、数据管理、模型版本管理、模型推理和设置。机械臂状态页可接入 VLA-DataCenter，实时查看七轴反馈和末端法兰位姿。数据采集页可操作双臂、预览三路画面并录制到 DataCenter。管理、模型和推理仍使用本地样例。
+面向机器人抓取示范的 React + Next.js 工作台。顶部导航包括机械臂状态、数据采集、数据管理、模型版本管理、模型推理、程序日志和设置。机械臂状态页可接入 VLA-DataCenter，实时查看七轴反馈和末端法兰位姿。数据采集页可操作双臂、预览三路画面并录制到 DataCenter。管理、模型和推理仍使用本地样例。
 
 ## 本地运行
 
@@ -27,6 +27,12 @@ DATACENTER_BACKEND_URL=http://127.0.0.1:8000 npm start -- --hostname 127.0.0.1 -
 ```
 
 此时首页标注「实时只读」，直接显示所选臂 J1 至 J7 的反馈，失联时显示原因并自动重试。远程查看只需在本地运行 `ssh -N -L 3000:127.0.0.1:3000 vla-2080`，再打开 [本地首页](http://localhost:3000)。浏览器只访问前端，无需转发 8000 端口。
+
+## 查看程序日志
+
+在「设置」前的[程序日志](http://localhost:3000/logs)查看 DataCenter 或 DataPanel 输出。默认展示最新 200 条，自动追加新记录。点「加载更早」逐页回看系统仍保留的历史。INFO、WARNING、ERROR 默认全部勾选。排查夹爪时可取消勾选 INFO，只看告警与错误，再在已加载的记录中搜索 `TimeoutError` 或「超载」。导出按钮保存当前筛选结果。
+
+2080 上两个程序由同一 Linux 用户运行，服务名为 `vla-datacenter.service`、`vla-datapanel.service`。面板配置本机 DataCenter 地址后，直接读取这两个用户服务的 systemd 日志，DataCenter 退出后仍可查阅。请通过回环地址和 SSH 隧道访问，日志可能包含现场路径和设备信息。
 
 ## 现场数据采集
 
@@ -61,6 +67,6 @@ npx playwright install chromium --only-shell
 npm test
 ```
 
-`npm test` 会先构建生产版本，再通过 Playwright 验证六页导航、模拟采集、质检、版本切换、设置和查询路由。同时验证三路 MJPEG、HOME 编辑、控制权和操作确认、三维视图布局、模拟关节与位姿反馈、电机参数手动刷新、切臂、断线恢复和后台暂停。测试使用本机 3210 至 3221 端口的临时服务，不需要 2080 或 UMI 环境。也可用 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 指定已有的 Chrome 可执行文件。
+`npm test` 会先构建生产版本，再通过 Playwright 验证七页导航、日志查询和翻页、模拟采集、质检、版本切换、设置和查询路由。同时验证三路 MJPEG、HOME 编辑、控制权和操作确认、三维视图布局、模拟关节与位姿反馈、电机参数手动刷新、切臂、断线恢复和后台暂停。测试使用本机 3210 至 3221 端口的临时服务，不需要 2080 或 UMI 环境。也可用 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 指定已有的 Chrome 可执行文件。
 
 工程分层参考 [3D-VisualPanel](https://github.com/LtePrince/3D-VisualPanel/tree/bf982c38fdbae54788baaab69c3a12a7e02d477a)，业务依据见[功能文档](docs/design/features.md)。
