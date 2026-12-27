@@ -1,0 +1,90 @@
+.card {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--gap);
+  margin-top: var(--gap);
+  padding: var(--pad);
+  overflow-wrap: anywhere;
+}
+.info {
+  display: grid;
+  gap: 12px;
+}
+.card header,
+.device {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+.phase {
+  color: var(--accent);
+  font-size: 13px;
+}
+.device {
+  font: 13px/1.6 var(--mono);
+  color: #c8d5eb;
+  column-gap: clamp(6px, 2vw, 14px);
+}
+.device span {
+  padding-left: clamp(6px, 2vw, 14px);
+  border-left: 1px solid var(--border);
+}
+.info p {
+  color: var(--secondary);
+  font-size: 13px;
+  max-width: 34em;
+}
+.phase[data-warn="true"],
+.info .warning,
+.warning p {
+  color: #ffc790;
+}
+.info .actions {
+  margin-top: 4px;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.values {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: right;
+}
+.values th {
+  font-size: 13px;
+  color: #c8d5eb;
+  font-weight: 400;
+}
+.values th:first-child {
+  text-align: left;
+}
+.values thead th {
+  color: var(--secondary);
+  padding-bottom: 8px;
+}
+.values tbody tr {
+  border-top: 1px solid var(--border);
+}
+.values td {
+  padding: 5px 0;
+  font: 14px/1.5 var(--mono);
+}
+.values td[data-result="true"] {
+  color: var(--accent);
+}
+@media (max-width: 860px) {
+  .card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .info {
+    display: contents;
+  }
+  .info .actions {
+    order: 1;
+  }
+  .info .actions button {
+    padding-inline: 12px;
+  }
+}

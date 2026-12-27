@@ -1,0 +1,234 @@
+"use client";
+
+import { useState } from "react";
+import {
+  Play,
+  RulerDimensionLine,
+  Save,
+  Square,
+  TriangleAlert,
+} from "lucide-react";
+import { Modal } from "@/components/collection/CollectorDialog";
+import {
+  type CalibrationValues,
+  phases,
+  running,
+} from "@/lib/gripperCalibration";
+import { useCalibration } from "./useCalibration";
+import common from "@/components/collection/Collector.module.css";
+import styles from "./GripperCalibration.module.css";
+
+const rows: [string, (v: CalibrationValues) => number][] = [
+  ["全闭位置", (v) => v.closed_count],
+  ["全开位置", (v) => v.open_count],
+  ["有效行程", (v) => v.open_count - v.closed_count],
+  ["夹持目标", (v) => v.grip_count],
+  ["零点偏移", (v) => v.offset_raw],
+];
+
+function Values({
+  current,
+  result,
+}: {
+  current: CalibrationValues | null;
+  result: CalibrationValues | null;
+}) {
+  return (
+    <table className={styles.values} aria-label="左夹爪标定参数">
+      <thead>
+        <tr>
+          <th scope="col">参数（格）</th>
+          <th scope="col">当前值</th>
+          <th scope="col">新标定值</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([label, value]) => (
+          <tr key={label}>
+            <th scope="row">{label}</th>
+            <td>{current ? value(current) : "—"}</td>
+            <td data-result={!!result}>{result ? value(result) : "—"}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function ConfirmStart({
+  onClose,
+  onStart,
+}: {
+  onClose: () => void;
+  onStart: () => void;
+}) {
+  const [confirmed, setConfirmed] = useState(false);
+  return (
+    <Modal title="左夹爪 · 自动标定" onClose={onClose}>
+      <p>
+        左夹爪将自动闭合，再张开寻找两端，结束后失能。标定完成后，可先对比结果再保存。
+      </p>
+      <p className={common.warning}>
+        <TriangleAlert size={14} aria-hidden="true" />{" "}
+        夹爪会实际运动，请将手和物品移出开合范围。离开页面不会停止标定。
+      </p>
+      <label className={common.check}>
+        <input
+          type="checkbox"
+          checked={confirmed}
+          onChange={(e) => setConfirmed(e.target.checked)}
+        />
+        已确认夹爪空载、全行程无遮挡，卸力时无物品掉落
+      </label>
+      <footer className={common.footer}>
+        <button type="button" onClick={onClose}>
+          取消
+        </button>
+        <button
+          type="button"
+          className={common.primary}
+          disabled={!confirmed}
+          onClick={onStart}
+        >
+          确认标定
+        </button>
+      </footer>
+    </Modal>
+  );
+}
+
+export function GripperCalibration() {
+  const {
+    live,
+    data,
+    readError,
+    commandError,
+    pending,
+    submit,
+    stopRequested,
+  } = useCalibration();
+  const [confirm, setConfirm] = useState(false);
+  const active = running(data?.state);
+  const ready = data?.state === "ready";
+  const blocked = !data || !!pending || !!readError || !!data.blocked_reason;
+  const canStart = !blocked && !active && !ready && !!data.current;
+  // 现场条件失效后需要重新确认，不能复用原勾选。
+  if (confirm && !canStart) setConfirm(false);
+  const status = !live
+    ? "演示模式"
+    : readError
+      ? "状态未知"
+      : active && stopRequested
+        ? "正在停止"
+        : data
+          ? phases[data.state]
+          : "读取中…";
+  const error = data?.error || commandError;
+  return (
+    <section
+      className={`panel ${styles.card}`}
+      aria-labelledby="calibration-heading"
+    >
+      <div className={styles.info}>
+        <header>
+          <h2 className="panel-heading" id="calibration-heading">
+            <RulerDimensionLine size={19} aria-hidden="true" /> 左夹爪标定
+          </h2>
+          <span
+            role="status"
+            className={styles.phase}
+            data-warn={!!readError || data?.state === "failed"}
+          >
+            {status}
+          </span>
+        </header>
+        <div className={styles.device}>
+          ST3215
+          {data?.servo_id != null && <span>舵机 ID {data.servo_id}</span>}
+          {data?.current && <span>最大开度 {data.current.open_mm} mm</span>}
+        </div>
+        <p>
+          {live
+            ? "自动测量开合端点，夹持目标为全闭点减 100 格。最大开度沿用配置。"
+            : "演示模式未连接 DataCenter，无法操作左夹爪。"}
+        </p>
+        {active && (
+          <p className={styles.warning}>请远离夹爪。离开页面不会停止标定。</p>
+        )}
+        {ready && (
+          <p>请核对新旧参数。保存后，下次回 HOME 或跟随将使用新配置。</p>
+        )}
+        {data?.state === "saved" && (
+          <p>标定结果已保存到 DataCenter，下次回 HOME 或跟随时生效。</p>
+        )}
+        {(error || readError || data?.blocked_reason) && (
+          <div role="alert" className={styles.warning}>
+            {error && <p>{error}</p>}
+            {readError && <p>{readError}</p>}
+            {data?.blocked_reason && <p>{data.blocked_reason}</p>}
+          </div>
+        )}
+        <div
+          key={active ? "running" : ready ? "preview" : "start"}
+          className={`${common.footer} ${styles.actions}`}
+        >
+          {active ? (
+            <button
+              type="button"
+              className={common.stop}
+              disabled={!!pending || stopRequested}
+              onClick={() => submit("cancel")}
+            >
+              <Square size={15} aria-hidden="true" />
+              {stopRequested || pending === "cancel"
+                ? "已请求停止"
+                : "停止标定"}
+            </button>
+          ) : ready ? (
+            <>
+              <button
+                type="button"
+                disabled={!!pending || !!readError}
+                onClick={() => submit("discard")}
+              >
+                {pending === "discard" ? "放弃中…" : "放弃结果"}
+              </button>
+              <button
+                type="button"
+                className={common.primary}
+                disabled={blocked}
+                onClick={() => submit("save")}
+              >
+                <Save size={15} aria-hidden="true" />
+                {pending === "save" ? "保存中…" : "保存标定结果"}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className={common.primary}
+              aria-haspopup="dialog"
+              disabled={!canStart}
+              onClick={() => setConfirm(true)}
+            >
+              <Play size={15} aria-hidden="true" />
+              {pending === "start" ? "正在启动…" : "开始自动标定"}
+            </button>
+          )}
+        </div>
+      </div>
+      {live && (
+        <Values current={data?.current ?? null} result={data?.result ?? null} />
+      )}
+      {confirm && canStart && (
+        <ConfirmStart
+          onClose={() => setConfirm(false)}
+          onStart={() => {
+            setConfirm(false);
+            void submit("start");
+          }}
+        />
+      )}
+    </section>
+  );
+}

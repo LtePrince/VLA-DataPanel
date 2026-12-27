@@ -77,6 +77,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const connected = useContext(LiveArmContext);
   const live = connected && path === "/";
   const collecting = connected && path === "/collection";
+  const calibrating = connected && path === "/settings";
   const logs = connected && path === "/logs";
   const current = pages.find((page) => page.url === path);
   const showSky = usePreference("sky") === "show";
@@ -105,16 +106,22 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
           <div className={styles.tools}>
             <button popoverTarget="source-info" className={styles.demo}>
-              {collecting ? "现场模式" : live || logs ? "实时只读" : "演示模式"}
+              {collecting || calibrating
+                ? "现场模式"
+                : live || logs
+                  ? "实时只读"
+                  : "演示模式"}
             </button>
             <div className={styles.info} popover="auto" id="source-info">
-              {collecting
-                ? "已配置 VLA-DataCenter。回 HOME 和影子模式会控制真实机械臂，采集数据保存在设备端。"
-                : logs
-                  ? "只读查看本机 DataCenter 和 DataPanel 的服务日志。暂停刷新不会停止程序运行。"
-                  : live
-                    ? "自动监听关节反馈，手动刷新时查询电机参数。不申请控制权或发送运动指令。"
-                    : "当前使用本地样例，未连接真实设备，也不会向机械臂发送指令。"}
+              {calibrating
+                ? "显示偏好保存在当前浏览器。自动标定会驱动真实左夹爪，标定参数保存到 DataCenter。"
+                : collecting
+                  ? "已配置 VLA-DataCenter。回 HOME 和影子模式会控制真实机械臂，采集数据保存在设备端。"
+                  : logs
+                    ? "只读查看本机 DataCenter 和 DataPanel 的服务日志。暂停刷新不会停止程序运行。"
+                    : live
+                      ? "自动监听关节反馈，手动刷新时查询电机参数。不申请控制权或发送运动指令。"
+                      : "当前使用本地样例，未连接真实设备，也不会向机械臂发送指令。"}
             </div>
             <Clock />
             <Fullscreen />

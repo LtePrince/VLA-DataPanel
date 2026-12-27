@@ -16,7 +16,7 @@
 | [lib/samples](../../src/lib/samples)                                                                       | 共享演示批次、存储适配器与模型版本。原始判定和复核分开保留，锁定记录的原判优先。               |
 | [components/models](../../src/components/models) 与 [components/inference](../../src/components/inference) | 用 `/inference?model=…` 传递版本 ID，按动作索引读取预设输出，不运行推理。                      |
 | [components/logs](../../src/components/logs)                                                               | 读取两种服务的日志、翻页、过滤、滚动跟随和导出。                                               |
-| [components/settings](../../src/components/settings)                                                       | 显示偏好、恢复默认值、浏览器存储订阅。                                                         |
+| [components/settings](../../src/components/settings)                                                       | 显示偏好、恢复默认值、浏览器存储订阅和左夹爪标定流程。                                         |
 | [lib/api/routes.ts](../../src/lib/api/routes.ts)                                                           | 提供按机械臂、采集、管理分组的同源 URL，统一编码录像 ID。                                      |
 | [lib/server/query.ts](../../src/lib/server/query.ts)                                                       | 仅读取服务端环境配置，限定上游、校验参数、处理取消、超时与错误。                               |
 | [tests](../../tests)                                                                                       | 验证导航、采集与质检流程、模型版本传递、设置持久化和查询转发。独立模拟上游覆盖演示与实时模式。 |
@@ -48,6 +48,12 @@
 - 当前标签页的采集草稿存放于 sessionStorage 的 `vla.collection.draft.v1`。保存成功后写入 localStorage 的 `vla.demo.batches.v1` 并重置草稿。显示偏好使用 `vla.display.*`。切换页面或刷新后用 useSyncExternalStore 读取浏览器快照。
 - 设备状态演示字段参考 [DataCenter 协作锁](../../../VLA-DataCenter/src/vla_datacenter/drivers/arm/control.py) 和 [NERO 驱动](../../../VLA-DataCenter/src/vla_datacenter/drivers/arm/nero.py)。控制锁持有者与控制器反馈分别建模。浏览器不会执行 Python、获取锁或读取 CAN。
 - 机械臂状态页提供被动反馈和手动参数查询。采集页只连接 VLA-DataCenter。管理查询保留供联调。配置地址及页面加载不会自动开启设备。
+
+## 左夹爪标定
+
+[GripperCalibration](../../src/components/settings/GripperCalibration.tsx) 提供现场确认和结果预览，演示时不发送请求。[useCalibration](../../src/components/settings/useCalibration.ts) 在现场进入页面时读取当前任务，寻端中每轮间隔 600 ms，其他阶段间隔 4 秒。提交动作时暂停轮询，写入只发一次，响应丢失后重新查询。刷新页面只恢复 DataCenter 仍持有的任务和结果。浏览器不保存标定值。
+
+同源 POST 只接受 `start`、`cancel`、`save` 和 `discard`。启动请求仅传 `{"confirmed":true}`，其余请求仅传当前 `job_id`。启动和停止成功返回 202，保存和放弃返回 200。[状态校验](../../src/lib/gripperCalibration.ts) 要求运行中及待保存的任务带有编号，待保存时提供 `result`。界面直接展示 DataCenter 计算的夹持目标，用全开和全闭的差值计算行程。配置持久化、硬件互斥及任务归属由 DataCenter 负责。
 
 ## 采集页模块
 
@@ -87,17 +93,19 @@
 
 浏览器只访问本站。通过服务端环境变量为两个上游分别设置 HTTP(S) 源地址，包括协议、主机和端口。地址示例见 [.env.example](../../.env.example)。留空可以独立打开七个页面。
 
-| 本站路径                             | 环境变量                 | Python 服务路径                    | 内容                                   |
-| ------------------------------------ | ------------------------ | ---------------------------------- | -------------------------------------- |
-| `/api/arms/{side}/joints`            | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/joints`          | 七轴反馈、法兰位姿、控制器状态和协作锁 |
-| `/api/arms/{side}/mode`              | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/mode`            | POST 单臂人工切换并核对反馈            |
-| `/api/arms/{side}/initialize`        | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/initialize`      | POST 单臂初始化并核对完成回执          |
-| `/api/v1/collector/state`            | `DATACENTER_BACKEND_URL` | `/api/collection/state`            | 只读采集、锁、影子和预览状态           |
-| `/api/v1/collector/home`             | `DATACENTER_BACKEND_URL` | `/api/collection/home`             | GET 读角度、POST 保存                  |
-| `/api/v1/collector/actions/{action}` | `DATACENTER_BACKEND_URL` | `/api/collection/actions/{action}` | POST 提交白名单动作                    |
-| `/api/v1/collector/cameras/{camera}` | `DATACENTER_BACKEND_URL` | `/api/collection/cameras/{camera}` | GET 预览三路 MJPEG                     |
-| `/api/v1/manager/overview`           | `MANAGER_BACKEND_URL`    | `/api/overview`                    | 批次列表、商品计数、处理状态和存储空间 |
-| `/api/v1/manager/rec?id=…`           | `MANAGER_BACKEND_URL`    | `/api/rec?id=…`                    | 批次详情、标签、每条的判定和原因       |
+| 本站路径                             | 环境变量                 | Python 服务路径                     | 内容                                   |
+| ------------------------------------ | ------------------------ | ----------------------------------- | -------------------------------------- |
+| `/api/gripper/calibration`           | `DATACENTER_BACKEND_URL` | `/api/gripper/calibration`          | GET 当前配置、任务进度与待保存结果     |
+| `/api/gripper/calibration/{action}`  | `DATACENTER_BACKEND_URL` | `/api/gripper/calibration/{action}` | POST 启动、停止、保存或放弃标定        |
+| `/api/arms/{side}/joints`            | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/joints`           | 七轴反馈、法兰位姿、控制器状态和协作锁 |
+| `/api/arms/{side}/mode`              | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/mode`             | POST 单臂人工切换并核对反馈            |
+| `/api/arms/{side}/initialize`        | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/initialize`       | POST 单臂初始化并核对完成回执          |
+| `/api/v1/collector/state`            | `DATACENTER_BACKEND_URL` | `/api/collection/state`             | 只读采集、锁、影子和预览状态           |
+| `/api/v1/collector/home`             | `DATACENTER_BACKEND_URL` | `/api/collection/home`              | GET 读角度、POST 保存                  |
+| `/api/v1/collector/actions/{action}` | `DATACENTER_BACKEND_URL` | `/api/collection/actions/{action}`  | POST 提交白名单动作                    |
+| `/api/v1/collector/cameras/{camera}` | `DATACENTER_BACKEND_URL` | `/api/collection/cameras/{camera}`  | GET 预览三路 MJPEG                     |
+| `/api/v1/manager/overview`           | `MANAGER_BACKEND_URL`    | `/api/overview`                     | 批次列表、商品计数、处理状态和存储空间 |
+| `/api/v1/manager/rec?id=…`           | `MANAGER_BACKEND_URL`    | `/api/rec?id=…`                     | 批次详情、标签、每条的判定和原因       |
 
 上表未标注方法的路由使用 GET。电机参数使用同源空请求 `POST /api/arms/{side}/parameters`，通过 `DATACENTER_BACKEND_URL` 原路径转发。必须带上同源 Origin，不能携带查询参数和请求体。浏览器等待上限为 2.5 秒，转发等待上限为 1.5 秒。同臂并发或 1 秒内重复查询时上游返回 429。
 

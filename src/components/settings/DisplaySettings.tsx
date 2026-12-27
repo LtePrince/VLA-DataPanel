@@ -68,7 +68,7 @@ export function DisplaySettings() {
         <Option name="sky" onChange={change} />
       </section>
       <div className={styles.footer}>
-        <p>设置仅保存在当前浏览器。</p>
+        <p>以上显示偏好仅保存在当前浏览器。</p>
         <span role="status">{message}</span>
         <button
           onClick={() => {

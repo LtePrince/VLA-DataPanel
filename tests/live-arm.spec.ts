@@ -295,7 +295,7 @@ test("实测按当前侧轮询，切臂清空，断线重试，缺失字段不�
   await expect(pose).not.toContainText(/467\.377|0\.000/);
   await expect(main).toContainText("MOVE_MIT");
   await page.getByRole("link", { name: "设置" }).click();
-  await expect(page.getByRole("button", { name: "演示模式" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "现场模式" })).toBeVisible();
   await page.getByRole("button", { name: "弧度 (rad)" }).click();
   await page.getByRole("button", { name: "米 (m)", exact: true }).click();
   await page.getByRole("link", { name: "机械臂状态" }).click();

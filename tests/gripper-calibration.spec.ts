@@ -1,0 +1,243 @@
+import { expect, test, type Page } from "@playwright/test";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { calibrationApi } from "../src/lib/api/routes";
+import type { Calibration } from "../src/lib/gripperCalibration";
+
+const job_id = "abae42f60aee4532ab65fb7067297893";
+const current = {
+  closed_count: 1921,
+  open_count: 2722,
+  grip_count: 1821,
+  offset_raw: 0,
+  open_mm: 179,
+};
+const result = {
+  closed_count: 1815,
+  open_count: 2614,
+  grip_count: 1715,
+  offset_raw: 20,
+  open_mm: 179,
+};
+const idle: Calibration = {
+  state: "idle",
+  job_id: null,
+  servo_id: 1,
+  current,
+  result: null,
+  blocked_reason: null,
+  error: null,
+};
+let state: Calibration;
+let fail: "missingReply" | "conflict" | "incomplete" | null;
+const writes: unknown[] = [];
+const mock = createServer(async (req, res) => {
+  const send = (status: number, payload: unknown) =>
+    res
+      .writeHead(status, { "Content-Type": "application/json" })
+      .end(JSON.stringify(payload));
+  if (req.method === "GET" && req.url === calibrationApi) {
+    send(200, fail === "incomplete" ? { state: "idle" } : state);
+    return;
+  }
+  const parts = [];
+  for await (const part of req) parts.push(part);
+  writes.push([
+    req.method,
+    req.url,
+    JSON.parse(Buffer.concat(parts).toString()),
+  ]);
+  if (fail === "conflict") {
+    send(409, { detail: "夹爪配置已变更" });
+    return;
+  }
+  const action = req.url?.split("/").pop();
+  if (action === "start") state = { ...idle, job_id, state: "closing" };
+  if (action === "save")
+    state = { ...idle, job_id, state: "saved", current: result };
+  if (action === "discard") state = idle;
+  if (fail === "missingReply") {
+    res.destroy();
+    return;
+  }
+  send(action === "start" || action === "cancel" ? 202 : 200, state);
+});
+
+test.use({ baseURL: "http://127.0.0.1:3219" });
+test.beforeAll(async () => {
+  await once(mock.listen(3220, "127.0.0.1"), "listening");
+});
+test.afterAll(async () => {
+  mock.closeAllConnections();
+  await new Promise<void>((resolve) => mock.close(() => resolve()));
+});
+test.beforeEach(() => {
+  state = idle;
+  writes.length = 0;
+  fail = null;
+});
+
+function button(page: Page, name: string) {
+  return page.getByRole("button", { name, exact: true });
+}
+function panel(page: Page) {
+  return page.getByRole("region", { name: "左夹爪标定" });
+}
+async function start(page: Page) {
+  await button(page, "开始自动标定").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("夹爪会实际运动");
+  await expect(button(page, "确认标定")).toBeDisabled();
+  await dialog.getByRole("checkbox").check();
+  await button(page, "确认标定").click();
+}
+
+test("现场确认后先闭合再张开，刷新恢复预览，只有确认保存才更新配置", async ({
+  page,
+}) => {
+  await page.goto("/settings");
+  await expect(button(page, "现场模式")).toBeVisible();
+  const card = panel(page);
+  await expect(card).toContainText("舵机 ID 1");
+  await expect(card).toContainText("最大开度 179 mm");
+  await button(page, "开始自动标定").click();
+  await button(page, "取消").click();
+  expect(writes).toEqual([]);
+  await start(page);
+  await expect(card).toContainText("正在寻找全闭点");
+  await expect(button(page, "开始自动标定")).toHaveCount(0);
+  state = { ...state, state: "opening" };
+  await expect(card).toContainText("正在寻找全开点");
+  state = { ...state, state: "ready", result };
+  await expect(card).toContainText("待保存");
+  await page.reload();
+  await expect(card).toContainText("待保存");
+  for (const [label, before, after] of [
+    ["全闭位置", "1921", "1815"],
+    ["全开位置", "2722", "2614"],
+    ["有效行程", "801", "799"],
+    ["夹持目标", "1821", "1715"],
+    ["零点偏移", "0", "20"],
+  ]) {
+    await expect(
+      card.getByRole("row", { name: new RegExp(label) }).getByRole("cell"),
+    ).toHaveText([before, after]);
+  }
+  expect(writes).toEqual([
+    ["POST", calibrationApi + "/start", { confirmed: true }],
+  ]);
+  await button(page, "保存标定结果").click();
+  await expect(card).toContainText("已保存到 DataCenter");
+  await page.reload();
+  await expect(
+    card.getByRole("row", { name: /夹持目标/ }).getByRole("cell"),
+  ).toHaveText(["1715", "—"]);
+  expect(writes).toEqual([
+    ["POST", calibrationApi + "/start", { confirmed: true }],
+    ["POST", calibrationApi + "/save", { job_id }],
+  ]);
+});
+
+test("窄屏放弃不改变原标定，保存冲突保留预览", async ({ page }) => {
+  state = { ...idle, job_id, state: "ready", result };
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.goto("/settings");
+  fail = "conflict";
+  await button(page, "保存标定结果").click();
+  await expect(panel(page)).toContainText("夹爪配置已变更");
+  await expect(panel(page)).toContainText("1715");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  fail = null;
+  await button(page, "放弃结果").click();
+  await expect(panel(page)).toContainText("空闲");
+  await expect(panel(page)).not.toContainText("1715");
+  expect(writes).toEqual([
+    ["POST", calibrationApi + "/save", { job_id }],
+    ["POST", calibrationApi + "/discard", { job_id }],
+  ]);
+});
+
+test("重开正在运行的任务，停止请求只发送一次，收到终态前不允许再次启动", async ({
+  page,
+}) => {
+  state = { ...idle, job_id, state: "opening" };
+  await page.goto("/settings");
+  await button(page, "停止标定").click();
+  await expect(button(page, "已请求停止")).toBeDisabled();
+  await expect(panel(page)).toContainText("正在停止");
+  state = { ...state, state: "cancelled" };
+  await expect(panel(page)).toContainText("已停止");
+  await expect(button(page, "开始自动标定")).toBeEnabled();
+  expect(writes).toEqual([["POST", calibrationApi + "/cancel", { job_id }]]);
+});
+
+test("启动回执丢失后仅查询，故障原文可见且不能保存", async ({ page }) => {
+  fail = "missingReply";
+  await page.goto("/settings");
+  await start(page);
+  await expect(panel(page)).toContainText("操作结果未确认");
+  await expect(panel(page)).toContainText("正在寻找全闭点");
+  state = { ...state, state: "failed", error: "未确认夹爪失能" };
+  await expect(panel(page)).toContainText("未确认夹爪失能");
+  await expect(button(page, "保存标定结果")).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+});
+
+test("演示、状态不完整或后端忙均禁止标定", async ({ page }) => {
+  await page.goto("http://127.0.0.1:3210/settings");
+  await expect(panel(page)).toContainText("无法操作左夹爪");
+  await expect(button(page, "开始自动标定")).toBeDisabled();
+  fail = "incomplete";
+  await page.goto("/settings");
+  await expect(panel(page)).toContainText("标定状态不完整");
+  await expect(button(page, "开始自动标定")).toBeDisabled();
+  fail = null;
+  state = { ...idle, blocked_reason: "请先停止影子模式" };
+  await page.reload();
+  await expect(panel(page)).toContainText("请先停止影子模式");
+  await expect(button(page, "开始自动标定")).toBeDisabled();
+  expect(writes).toEqual([]);
+});
+
+test("代理只接收同源指定动作，不代传修改标定参数的请求", async ({
+  request,
+  baseURL,
+}) => {
+  const startUrl = calibrationApi + "/start";
+  const data = { confirmed: true };
+  const headers = { Origin: baseURL! };
+  expect((await request.get(calibrationApi + "?x=1")).status()).toBe(400);
+  expect(
+    (
+      await request.post(startUrl, {
+        headers: { Origin: "https://other.example" },
+        data,
+      })
+    ).status(),
+  ).toBe(403);
+  for (const [action, payload] of [
+    ["start", { confirmed: 1 }],
+    ["start", { confirmed: false }],
+    ["start", { confirmed: true, port: "/dev/tty0" }],
+    ["start?x=1", data],
+    ["write", { job_id }],
+    ["save", { job_id, closed_count: 1 }],
+    ["discard", { job_id: "wrong" }],
+    ["cancel", {}],
+  ] as const) {
+    expect(
+      (
+        await request.post(calibrationApi + "/" + action, {
+          headers,
+          data: payload,
+        })
+      ).status(),
+    ).toBe(400);
+  }
+  expect(writes).toEqual([]);
+  const response = await request.post(startUrl, { headers, data });
+  expect(response.status()).toBe(202);
+  expect(response.headers()["cache-control"]).toBe("no-store");
+});
