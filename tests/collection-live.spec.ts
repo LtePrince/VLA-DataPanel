@@ -55,6 +55,7 @@ function readyArm() {
     control_mode: "CAN_CTRL",
     mode_feedback: "MOVE_MIT",
     motion_status: "REACH_TARGET_POS_SUCCESSFULLY",
+    startup_issue: null as string | null,
     j1: 0,
     age: 3,
     online: true,
@@ -78,12 +79,7 @@ function feedback(side: ArmSide) {
     error_code: 0,
     lock_held: lock.held,
     lock_pid: lock.pid,
-    startup_issue:
-      arm.control_mode !== "CAN_CTRL"
-        ? "请切换至 CAN"
-        : arm.mode_feedback !== "MOVE_MIT"
-          ? "请切换至 MOVE_MIT"
-          : null,
+    startup_issue: arm.startup_issue,
     mode_issue:
       arm.mode_feedback === "MOVE_J" &&
       arm.motion_status === "REACH_TARGET_POS_FAILED"
@@ -376,8 +372,16 @@ test("上游返回繁忙后只轮询状态，不重发采集命令", async ({ pa
   ]);
 });
 
-test("现场先回 HOME，影子启停与录制按各自的确认流程执行", async ({ page }) => {
+test("左臂 CAN + MOVE_J 可直接回 HOME、跟随、录制及跟随中回 HOME", async ({
+  page,
+}) => {
+  arms.left.mode_feedback = "MOVE_J";
+  arms.left.motion_status = "REACH_TARGET_POS_FAILED";
   await openCollection(page);
+  await expect(modeButton(page, "left", "MOVE_J")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await expect(shadowLight(page, "未开启")).toBeVisible();
   await expect(page.getByText("未开启", { exact: true })).toHaveCount(0);
   const removed = /仅双臂跟随|请先开启影子模式/;
@@ -971,7 +975,7 @@ test("窄屏悬停 SDK 与状态灯快速显示提示，移出或 Esc 后关闭"
 test("键盘焦点从状态灯移至初始化图标时更新提示，离开后关闭", async ({
   page,
 }) => {
-  arms.left.mode_feedback = "MOVE_J";
+  arms.right.mode_feedback = "MOVE_J";
   await openCollection(page);
   const light = page.getByRole("img", { name: /请切换至 MOVE_MIT/ });
   const tip = page.getByRole("tooltip");
@@ -982,7 +986,7 @@ test("键盘焦点从状态灯移至初始化图标时更新提示，离开后�
   await expect(light).toBeFocused();
   await expect(tip).toContainText("请切换至 MOVE_MIT");
   await page.keyboard.press("Tab");
-  await expect(modeButton(page, "left", "初始化机械臂")).toBeFocused();
+  await expect(modeButton(page, "right", "初始化机械臂")).toBeFocused();
   await expect(tip).toContainText("初始化机械臂");
   await page.keyboard.press("Tab");
   await expect(tip).toBeHidden();
@@ -1104,9 +1108,28 @@ test("右臂取消切换不发指令，人工确认期间控制来源变化后�
   expect(writes).toEqual([]);
 });
 
-test("双臂均须满足 CAN 和 MOVE_MIT，影子模式还需七轴差不超过 3°", async ({
+test("演示模式左臂切到 CAN + MOVE_J 后可直接回 HOME 和跟随", async ({
   page,
 }) => {
+  await page.goto("http://127.0.0.1:3210/collection");
+  await modeButton(page, "left", "MOVE_J").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("checkbox").check();
+  await button(page, "确认切换").click();
+  await expect(dialog).toBeHidden();
+  await expect(modeButton(page, "left", "MOVE_J")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(button(page, "回 HOME")).toBeEnabled();
+  await expect(button(page, "开始影子模式")).toBeEnabled();
+  expect(writes).toEqual([]);
+});
+
+test("双臂须为 CAN，右臂须为 MOVE_MIT，影子模式还需七轴差不超过 3°", async ({
+  page,
+}) => {
+  arms.left.mode_feedback = "MOVE_J";
   arms.left.control_mode = "ETHERNET_CONTROL_MODE";
   await openCollection(page);
   const home = button(page, "回 HOME");
@@ -1151,6 +1174,17 @@ test("双臂均须满足 CAN 和 MOVE_MIT，影子模式还需七轴差不超过
   await expect(home).toBeDisabled();
   arms.right.age = 2;
   await expect(follow).toBeEnabled();
+  arms.left.startup_issue = "J3 驱动器异常";
+  await expect(home).toBeDisabled();
+  await expect(follow).toBeDisabled();
+  await expect(page.getByRole("img", { name: "J3 驱动器异常" })).toBeVisible();
+  arms.left.startup_issue = null;
+  arms.left.mode_feedback = "MOVE_P";
+  await expect(
+    page.getByRole("img", { name: "请切换至 MOVE_J 或 MOVE_MIT" }),
+  ).toBeVisible();
+  await expect(home).toBeDisabled();
+  await expect(follow).toBeDisabled();
   expect(writes).toEqual([]);
 });
 

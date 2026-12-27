@@ -1,6 +1,6 @@
 import type { ArmSide } from "@/lib/api/routes";
 import type { CollectorAction, CollectorState } from "@/lib/collector";
-import type { Reading } from "./useArmFeedback";
+import type { ArmFeedback, Reading } from "./useArmFeedback";
 
 export const armSides = ["left", "right"] as const;
 export const armNames = { left: "左臂（从臂）", right: "右臂（主臂）" };
@@ -10,14 +10,24 @@ export function controlLabel(value?: string | null) {
   return value === "ETHERNET_CONTROL_MODE" ? "WEB_MODE" : value || "—";
 }
 
+export function startupModeIssue(
+  side: ArmSide,
+  mode: Pick<ArmFeedback, "control_mode" | "mode_feedback">,
+) {
+  if (mode.control_mode !== "CAN_CTRL") return "请切换至 CAN";
+  if (mode.mode_feedback === "MOVE_MIT") return null;
+  if (side === "right") return "请切换至 MOVE_MIT";
+  return mode.mode_feedback === "MOVE_J" ? null : "请切换至 MOVE_J 或 MOVE_MIT";
+}
+
 export function armIssue(reading?: Reading) {
   const arm = reading?.feedback;
   if (!arm) return reading?.error || "等待反馈";
   if (arm.age_ms > 150) return "反馈已过期";
   if (typeof arm.startup_issue === "string" && arm.startup_issue)
     return arm.startup_issue;
-  if (arm.control_mode !== "CAN_CTRL") return "请切换至 CAN";
-  if (arm.mode_feedback !== "MOVE_MIT") return "请切换至 MOVE_MIT";
+  const modeIssue = startupModeIssue(arm.side, arm);
+  if (modeIssue) return modeIssue;
   if (
     arm.startup_issue !== null ||
     arm.arm_status !== "NORMAL" ||

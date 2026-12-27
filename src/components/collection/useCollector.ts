@@ -1,7 +1,11 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { LiveArmContext } from "@/components/arm/LiveArmContext";
 import { usePairFeedback } from "@/components/arm/usePairFeedback";
-import { controlBlock, startupBlock } from "@/components/arm/control";
+import {
+  controlBlock,
+  startupBlock,
+  startupModeIssue,
+} from "@/components/arm/control";
 import { armApi, collectorApi, type ArmSide } from "@/lib/api/routes";
 import type { Mode, ModeRequest } from "@/lib/armMode";
 import {
@@ -195,12 +199,7 @@ function demoReading(
       arm_status: "NORMAL",
       teach_status: "DISABLED",
       mode_issue: null,
-      startup_issue:
-        mode.control_mode !== "CAN_CTRL"
-          ? "请切换至 CAN"
-          : mode.mode_feedback !== "MOVE_MIT"
-            ? "请切换至 MOVE_MIT"
-            : null,
+      startup_issue: startupModeIssue(side, mode),
     },
   };
 }
