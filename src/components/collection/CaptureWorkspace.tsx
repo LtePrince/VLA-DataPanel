@@ -21,6 +21,7 @@ import {
   type CollectorState,
 } from "@/lib/collector";
 import { CollectionPanel } from "./CollectionPanel";
+import { inHomeMargin } from "@/components/arm/control";
 import { useDraft } from "./useDraft";
 import { useCollector } from "./useCollector";
 import { CollectorDialog, type DialogKind } from "./CollectorDialog";
@@ -371,6 +372,11 @@ export function CaptureWorkspace() {
       {dialog && (
         <CollectorDialog
           kind={dialog.kind}
+          homeMargin={
+            dialog.kind === "return_home" &&
+            shadowState === "off" &&
+            inHomeMargin(pair)
+          }
           shadow={state?.shadow}
           local={live ? undefined : localHome}
           reason={

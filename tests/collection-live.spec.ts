@@ -56,6 +56,7 @@ function readyArm() {
     mode_feedback: "MOVE_MIT",
     motion_status: "REACH_TARGET_POS_SUCCESSFULLY",
     startup_issue: null as string | null,
+    home_issue: undefined as string | null | undefined,
     j1: 0,
     age: 3,
     online: true,
@@ -80,6 +81,7 @@ function feedback(side: ArmSide) {
     lock_held: lock.held,
     lock_pid: lock.pid,
     startup_issue: arm.startup_issue,
+    home_issue: arm.home_issue,
     mode_issue:
       arm.mode_feedback === "MOVE_J" &&
       arm.motion_status === "REACH_TARGET_POS_FAILED"
@@ -569,6 +571,55 @@ test("托管自动张爪等双臂回 HOME 后再张开，独立回位卸力，�
   await expect(page.getByRole("main")).not.toContainText(
     /最大开度|左爪会先卸力|清空双臂回程路径/,
   );
+  expect(writes).toEqual([]);
+});
+
+test("进入工作余量时仅独立回 HOME 可用，旧接口仍按启动条件判断", async ({
+  page,
+}) => {
+  arms.left.startup_issue = "J1 角度超出工作限位";
+  await openCollection(page);
+  const home = button(page, "回 HOME");
+  await hoverTip(home, /J1 角度超出工作限位/);
+  await expect(home).toBeDisabled();
+  arms.left.home_issue = null;
+  await expect(home).toBeEnabled();
+  await expect(button(page, "开始影子模式")).toBeDisabled();
+  await home.click();
+  await expect(page.getByRole("dialog")).toContainText("2° 工作余量");
+  await button(page, "确认回 HOME").click();
+  await expect
+    .poll(() => writes)
+    .toEqual([
+      {
+        path: "/api/collection/actions/return_home",
+        body: { session: null, confirmed: true, revision },
+      },
+    ]);
+  shadowState = "on";
+  await expect(button(page, "停止影子模式")).toBeEnabled();
+  await expect(home).toBeDisabled();
+  await expect(button(page, "开始采集")).toBeDisabled();
+});
+
+test("独立回位保留模式检查，确认期间出现故障仍使原确认失效", async ({
+  page,
+}) => {
+  arms.right.home_issue = null;
+  arms.right.mode_feedback = "MOVE_J";
+  await openCollection(page);
+  const home = button(page, "回 HOME");
+  await hoverTip(home, /MOVE_MIT/);
+  await expect(home).toBeDisabled();
+  arms.right.mode_feedback = "MOVE_MIT";
+  await home.click();
+  const confirm = button(page, "确认回 HOME");
+  await expect(confirm).toBeEnabled();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).not.toContainText("2° 工作余量");
+  arms.right.home_issue = "J4 驱动器异常";
+  await expect(dialog.getByRole("alert")).toContainText("现场状态已变化");
+  await expect(confirm).toBeDisabled();
   expect(writes).toEqual([]);
 });
 

@@ -28,6 +28,7 @@ export type ArmFeedback = {
   orientation_rad?: number[] | null;
   control_mode: string | null;
   startup_issue?: string | null;
+  home_issue?: string | null;
   mode_issue?: string | null;
   mode_feedback: string | null;
   arm_status: string | null;

@@ -127,6 +127,7 @@ function motionNotice(kind: DialogKind, shadow?: CollectorState["shadow"]) {
 
 export function CollectorDialog({
   kind,
+  homeMargin,
   shadow,
   local,
   reason,
@@ -135,6 +136,7 @@ export function CollectorDialog({
   onSave,
 }: {
   kind: DialogKind;
+  homeMargin: boolean;
   shadow?: CollectorState["shadow"];
   local?: HomeSnapshot;
   reason: string | null;
@@ -169,6 +171,11 @@ export function CollectorDialog({
         <p>{local ? "演示操作，仅更新当前页面。" : prompts[kind][2]}</p>
       )}
       {notice && <p className={styles.warning}>{notice}</p>}
+      {homeMargin && !reason && (
+        <p className={styles.warning}>
+          当前关节已进入 2° 工作余量，将按原路径回 HOME。
+        </p>
+      )}
       {requiresHome && !home && !error && <p role="status">读取 HOME 设置…</p>}
       {kind === "return_home" && home && (
         <div className={styles.target}>

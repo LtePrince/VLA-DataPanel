@@ -20,16 +20,20 @@ export function startupModeIssue(
   return mode.mode_feedback === "MOVE_J" ? null : "请切换至 MOVE_J 或 MOVE_MIT";
 }
 
-export function armIssue(reading?: Reading) {
+export function armIssue(reading?: Reading, standaloneHome = false) {
   const arm = reading?.feedback;
   if (!arm) return reading?.error || "等待反馈";
   if (arm.age_ms > 150) return "反馈已过期";
-  if (typeof arm.startup_issue === "string" && arm.startup_issue)
-    return arm.startup_issue;
+  // null 表示独立回位检查通过。旧后端未提供该字段时沿用启动检查。
+  const issue =
+    standaloneHome && arm.home_issue !== undefined
+      ? arm.home_issue
+      : arm.startup_issue;
+  if (typeof issue === "string" && issue) return issue;
   const modeIssue = startupModeIssue(arm.side, arm);
   if (modeIssue) return modeIssue;
   if (
-    arm.startup_issue !== null ||
+    issue !== null ||
     arm.arm_status !== "NORMAL" ||
     arm.error_code !== 0 ||
     arm.teach_status !== "DISABLED" ||
@@ -37,6 +41,13 @@ export function armIssue(reading?: Reading) {
   )
     return "未通过启动检查";
   return null;
+}
+
+export function inHomeMargin(pair?: ArmPair) {
+  return armSides.some((side) => {
+    const arm = pair?.[side].feedback;
+    return arm?.home_issue === null && !!arm.startup_issue;
+  });
 }
 
 export function alignmentIssue(pair?: ArmPair) {
@@ -60,9 +71,11 @@ export function startupBlock(
   action: CollectorAction,
 ) {
   if (!["return_home", "shadow_on", "start"].includes(action)) return null;
+  const standaloneHome =
+    action === "return_home" && state.shadow.state === "off";
   for (const side of armSides) {
     const reading = pair?.[side];
-    const issue = armIssue(reading);
+    const issue = armIssue(reading, standaloneHome);
     const label = side === "left" ? "左臂" : "右臂";
     if (issue) return label + " · " + issue;
     const lock = state.control[side];
