@@ -75,7 +75,7 @@
 
 [InitializeArm](../../src/components/collection/InitializeArm.tsx) 独立处理单臂初始化。前端依据采集任务和软件控制锁决定入口是否可用，普通模式切换的到位条件不影响初始化。每次打开弹窗都要重新确认。请求发出后锁定弹窗，失败时保留错误并禁止重发。[useCollector](../../src/components/collection/useCollector.ts) 在请求结束后刷新双臂反馈和采集状态。演示模式跳过网络请求。
 
-人工模式切换与初始化共用 [postArm](../../src/lib/server/postArm.ts) 校验同源、侧别、请求体与响应。仅允许无查询参数的 JSON POST，最大 512 字节。[初始化契约](../../src/lib/armInitialization.ts) 只接受 `confirmed` 和 `enable_hold_confirmed` 两个布尔真值，拒绝旧请求。代理转发时限 15 秒，浏览器时限 17 秒。仅上游返回 200、`side` 与所选臂一致、`initialized` 为布尔真值且 `control_mode` 和 `mode_feedback` 分别为 `CAN_CTRL` 和 `MOVE_MIT` 时显示已完成。此回执只代表本次初始化，后续任务仍须重新读取反馈。
+人工模式切换与初始化共用 [postArm](../../src/lib/server/postArm.ts) 校验同源、侧别、请求体与响应。仅允许无查询参数的 JSON POST，最大 512 字节。[初始化契约](../../src/lib/armInitialization.ts) 只接受 `confirmed` 和 `enable_hold_confirmed` 两个布尔真值，拒绝旧请求。代理转发时限 15 秒，浏览器时限 17 秒。代理和浏览器共用 `validInitializeReply()`。完成回执要求 HTTP 200、`side` 与所选臂一致、`initialized` 为布尔真值、`control_mode` 为 `CAN_CTRL`。`mode_feedback` 保留持位末次实际反馈，左臂接受 `MOVE_J` 或 `MOVE_MIT`，右臂只接受 `MOVE_MIT`。此回执只代表本次初始化，后续任务仍须重新读取反馈。
 
 模式请求由 [armMode.ts](../../src/lib/armMode.ts) 校验原来源、原运动模式、目标来源、目标运动模式、速度比例和明确确认。只允许两个来源与两种运动模式，至少一项改变。代理仅接收同源 JSON，转发时限 5 秒，响应必须为 200 且来源与运动模式均匹配。请求结束后重新读取双臂状态，不在本地预测成功或自动启动任务。
 

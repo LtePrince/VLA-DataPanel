@@ -1261,6 +1261,33 @@ async function confirmInitialization(page: Page, side: ArmSide) {
   return { dialog, submit };
 }
 
+test("左臂初始化保留双确认，接受持位结束仍反馈 CAN 和 MOVE_J", async ({
+  page,
+}) => {
+  Object.assign(arms.left, {
+    mode_feedback: "MOVE_J",
+    motion_status: "REACH_TARGET_POS_FAILED",
+  });
+  initReply = { mode_feedback: "MOVE_J" };
+  await openCollection(page, 375);
+  const { dialog, submit } = await confirmInitialization(page, "left");
+  await expect(dialog).toContainText("CAN / MOVE_J 或 MOVE_MIT");
+  await expect(dialog).toContainText("左臂不自动判定关节静止");
+  await expect(dialog).toContainText("按七轴实测姿态发送 MIT 指令持位约 1 秒");
+  await expect(dialog).toContainText("机械臂静止且已撑稳");
+  expect(writes).toEqual([]);
+  await submit.click();
+  await expect(dialog.getByRole("status")).toContainText("已完成初始化");
+  await button(page, "完成").click();
+  await expect(modeButton(page, "left", "MOVE_J")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(writes).toEqual([
+    { path: "/api/arms/left/initialize", body: initializeConfirmation },
+  ]);
+});
+
 test("MOVE_J 未到位仍可初始化右臂，双确认后只发送一次并核对模式", async ({
   page,
 }) => {
@@ -1274,6 +1301,8 @@ test("MOVE_J 未到位仍可初始化右臂，双确认后只发送一次并核�
   await expect(modeButton(page, "right", "MOVE_MIT")).toBeDisabled();
   const { dialog, submit } = await confirmInitialization(page, "right");
   await expect(dialog).toHaveAccessibleName(/右臂（主臂）/);
+  await expect(dialog).toContainText("目标模式 · CAN / MOVE_MIT");
+  await expect(dialog).not.toContainText("不自动判定关节静止");
   await expect(dialog).toContainText(/急停/);
   await expect(dialog).toContainText(/下坠/);
   await expect(dialog).toContainText("使能七轴");
@@ -1419,4 +1448,24 @@ test("初始化代理只转发同源双确认请求，拒绝旧请求和不符�
   expect(accepted.status()).toBe(200);
   expect(accepted.headers()["cache-control"]).toContain("no-store");
   expect(await accepted.json()).toEqual({ side: "right", ...initializedArm });
+
+  const leftPath = "/api/arms/left/initialize";
+  for (const invalid of [
+    { side: "right" },
+    { initialized: false },
+    { control_mode: "ETHERNET_CONTROL_MODE" },
+    { mode_feedback: "MOVE_L" },
+    { mode_feedback: undefined },
+  ]) {
+    initReply = { mode_feedback: "MOVE_J", ...invalid };
+    expect((await post({}, leftPath)).status()).toBe(502);
+  }
+  initReply = { mode_feedback: "MOVE_J" };
+  const left = await post({}, leftPath);
+  expect(left.status()).toBe(200);
+  expect(await left.json()).toEqual({
+    side: "left",
+    ...initializedArm,
+    mode_feedback: "MOVE_J",
+  });
 });

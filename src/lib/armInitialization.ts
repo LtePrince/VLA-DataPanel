@@ -31,6 +31,7 @@ export function validInitializeReply(reply: unknown, side: ArmSide) {
     "control_mode" in reply &&
     reply.control_mode === "CAN_CTRL" &&
     "mode_feedback" in reply &&
-    reply.mode_feedback === "MOVE_MIT"
+    (reply.mode_feedback === "MOVE_MIT" ||
+      (side === "left" && reply.mode_feedback === "MOVE_J"))
   );
 }

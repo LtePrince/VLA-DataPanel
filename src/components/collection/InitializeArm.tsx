@@ -136,13 +136,19 @@ function ConfirmInitialization({
       ) : (
         <>
           <div className={styles.initializeInfo}>
-            <strong>目标模式 · CAN / MOVE_MIT</strong>
+            <strong>
+              {side === "left"
+                ? "允许反馈 · CAN / MOVE_J 或 MOVE_MIT"
+                : "目标模式 · CAN / MOVE_MIT"}
+            </strong>
             <p>
               按固件恢复或等待 CAN 推流，核对反馈、清除关节错误，按需使能七轴。
             </p>
             <p>
-              切换模式后按实测姿态持位约 1 秒，随后停止发送并释放控制锁。不会回
-              HOME、操作夹爪或自动断力复位。
+              {side === "left"
+                ? "左臂不自动判定关节静止。按需请求切换至 CAN / MOVE_MIT，按七轴实测姿态发送 MIT 指令持位约 1 秒，"
+                : "切换模式后按实测姿态持位约 1 秒，"}
+              随后停止发送并释放控制锁。不会回 HOME、操作夹爪或自动断力复位。
             </p>
           </div>
           <div className={styles.safety}>
