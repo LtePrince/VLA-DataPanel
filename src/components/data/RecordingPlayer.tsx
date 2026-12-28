@@ -11,7 +11,6 @@ import {
 } from "lucide-react";
 import { recordingApi } from "@/lib/api/routes";
 import {
-  getPlayback,
   playbackCameras,
   type Playback,
   type PlaybackCamera,
@@ -20,7 +19,7 @@ import {
 } from "@/lib/recordings";
 import styles from "./RecordingPlayer.module.css";
 
-const names = {
+export const cameraNames = {
   wrist: "腕部相机",
   gemini: "Gemini 彩色",
   depth: "Gemini 深度",
@@ -111,7 +110,7 @@ function Player({ playback }: { playback: Playback }) {
     >
       <div className={styles.cameras} data-expanded={!!expanded}>
         {playbackCameras.map((camera) => {
-          const name = names[camera];
+          const name = cameraNames[camera];
           const full = expanded === camera;
           const stamps = new Set(upcoming.map((frame) => frame[camera]));
           return (
@@ -216,49 +215,32 @@ function Player({ playback }: { playback: Playback }) {
   );
 }
 
-function Timeline({ id }: { id: string }) {
-  const [playback, setPlayback] = useState<Playback>();
-  const [error, setError] = useState("");
-  useEffect(() => {
-    const controller = new AbortController();
-    getPlayback(id, controller.signal).then(
-      (data) => {
-        if (!controller.signal.aborted) setPlayback(data);
-      },
-      (cause) => {
-        if (!controller.signal.aborted) setError(cause.message);
-      },
-    );
-    return () => controller.abort();
-  }, [id]);
-  if (error) return <p role="alert">{error}</p>;
-  if (!playback) return <p role="status">正在读取录像时间轴…</p>;
-  if (!playback.frames.length) return <p>该记录没有可回放的画面</p>;
-  return <Player playback={playback} />;
-}
-
 export function RecordingPlayer({
-  id,
   status,
+  playback,
+  error,
 }: {
-  id: string;
   status: RecordingStatus;
+  playback?: Playback;
+  error: string;
 }) {
+  function content() {
+    if (status === "abnormal") return <p>记录异常，无法回放</p>;
+    if (status !== "complete" && status !== "incomplete")
+      return <p>本次采集保存完成后可回放</p>;
+    if (error) return <p role="alert">{error}</p>;
+    if (!playback) return <p role="status">正在读取录像时间轴…</p>;
+    if (!playback.frames.length) return <p>该记录没有可回放的画面</p>;
+    return <Player playback={playback} />;
+  }
+
   return (
     <section className={`panel ${styles.player}`}>
       <h2 className="panel-heading">
         <Film size={18} />
         视频回放
       </h2>
-      {status === "complete" || status === "incomplete" ? (
-        <Timeline id={id} />
-      ) : (
-        <p>
-          {status === "abnormal"
-            ? "记录异常，无法回放"
-            : "本次采集保存完成后可回放"}
-        </p>
-      )}
+      {content()}
     </section>
   );
 }

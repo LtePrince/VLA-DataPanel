@@ -14,6 +14,23 @@ const lastFrame = "1798279224000000009";
 const images = new Map<string, Buffer>();
 const frameRequests = new Set<string>();
 
+function detail(row: RecordingInfo) {
+  if (row.session_id !== second) return row;
+  return {
+    ...row,
+    config: {
+      target_hz: 50,
+      units: { joints: "rad", depth: "mm" },
+      home: {
+        name: "camdown_20261202",
+        label: "相机朝下 HOME",
+        home_deg: [-90, -63.85, 0, 110.23, 0, 0, 8.62],
+        via_deg: [-90, -72.08, 0, 109.45, 0, 0, 17.64],
+      },
+    },
+  };
+}
+
 function record(id: string, day: number): RecordingInfo {
   const started_ns = Date.UTC(2026, 11, day, 10) * 1e6;
   return {
@@ -53,9 +70,26 @@ const mock = createServer(async (req, res) => {
   const [, , , id, action, camera, stamp] = req.url?.split("/") ?? [];
   const row = rows.find((item) => item.session_id === id);
   if (req.method === "GET" && row) {
-    if (!action) return reply(200, row);
+    if (!action) return reply(200, detail(row));
     if (action === "playback") {
       if (fail === "playback") return reply(409, { detail: "录像索引缺失" });
+      if (id === second) {
+        // 各路接收时间独立于采样时间，重复帧和空帧均不增加帧数。
+        const a = firstFrame;
+        const b = String(BigInt(a) + 33_333_333n);
+        const c = String(BigInt(a) + 66_666_667n);
+        const d = String(BigInt(a) + 100_000_000n);
+        return reply(200, {
+          session_id: id,
+          duration_ms: 120,
+          frames: [
+            { at_ms: 0, wrist: a, gemini: a, depth: a },
+            { at_ms: 40, wrist: b, gemini: a, depth: null },
+            { at_ms: 80, wrist: c, gemini: c, depth: a },
+            { at_ms: 100, wrist: d, gemini: c, depth: d },
+          ],
+        });
+      }
       return reply(200, {
         session_id: id,
         duration_ms: 25000,
@@ -93,7 +127,7 @@ const mock = createServer(async (req, res) => {
     if (!row.can_edit_product)
       return reply(409, { detail: "该记录暂不可编辑" });
     row.product = body.product;
-    return reply(200, row);
+    return reply(200, detail(row));
   }
   const ids: string[] = body?.session_ids ?? [id];
   if (req.url?.endsWith("/download")) {
@@ -191,12 +225,49 @@ test.describe("数据详情", () => {
     await expect(page).toHaveURL(origin + "/data");
   });
 
+  test("顶部显示归档配置，按各路图像时间戳独立计算帧率", async ({ page }) => {
+    rows[1].can_edit_product = true;
+    await page.goto("/data/" + second);
+    const info = page.getByRole("region", { name: "采集信息" });
+    await expect(
+      info.getByRole("button", { name: "Replay", exact: true }),
+    ).toBeDisabled();
+    for (const [label, hz] of [
+      ["关节采样频率", "50 Hz"],
+      ["腕部相机", "30 Hz"],
+      ["Gemini 彩色", "15 Hz"],
+      ["Gemini 深度", "10 Hz"],
+    ]) {
+      await expect(
+        info.locator("dl > div").filter({ hasText: label }),
+      ).toContainText(hz);
+    }
+    for (const text of ["rad", "mm", "-63.85", "-72.08"]) {
+      await expect(info).toContainText(text);
+    }
+    await expect(info).not.toContainText(
+      /主臂|从臂|相机朝下 HOME|camdown_20261202/,
+    );
+    await page.getByLabel("商品标签").selectOption("P003");
+    await button(page, "保存标签").click();
+    await expect(page.getByText("商品标签已保存")).toBeVisible();
+    await expect(info).toContainText("-63.85");
+    await page.setViewportSize({ width: 375, height: 812 });
+    const angles = info.getByRole("table", { name: "双臂共用关节角" });
+    await angles.scrollIntoViewIfNeeded();
+    await expect(angles.getByText("17.64°")).toBeInViewport();
+    await expect(angles.getByText("J7", { exact: true })).toBeInViewport();
+    expect(await info.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
+  });
+
   test("窄屏可播放和暂停，拖到片尾三路画面同步更新，关节回放始终禁用", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("/data/" + first);
-    const replay = button(page, "关节数据 Replay");
+    const replay = button(page, "Replay");
     const progress = page.getByRole("slider", { name: "回放进度" });
     const checkImages = async (width: number) => {
       for (const name of ["腕部相机", "Gemini 彩色", "Gemini 深度"]) {
@@ -231,7 +302,7 @@ test.describe("数据详情", () => {
     await page.goto("/data/" + first);
     await expect(page.getByText(/录像索引缺失/)).toBeVisible();
     await expect(page.getByLabel("商品标签")).toBeEnabled();
-    await expect(button(page, "关节数据 Replay")).toBeDisabled();
+    await expect(button(page, "Replay")).toBeDisabled();
     expect(operations).toEqual([]);
   });
 });

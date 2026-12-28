@@ -11,8 +11,20 @@ const statuses = [
 
 export type RecordingStatus = (typeof statuses)[number];
 
+type SavedConfig = {
+  target_hz?: number;
+  units?: { joints?: string; depth?: string };
+  home?: {
+    name?: string;
+    label?: string;
+    home_deg?: number[];
+    via_deg?: number[];
+  };
+};
+
 export type RecordingInfo = {
   session_id: string;
+  config?: SavedConfig | null;
   product?: Product | null;
   can_edit_product?: boolean;
   started_ns: number | null;
@@ -66,10 +78,29 @@ function count(value: unknown) {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
 }
 
+function isSavedConfig(value: unknown): value is SavedConfig {
+  if (!object(value)) return false;
+  const { target_hz, units, home } = value;
+  if (target_hz != null && !Number.isFinite(target_hz)) return false;
+  if (units != null && !object(units)) return false;
+  if (home != null && !object(home)) return false;
+  return (
+    [units?.joints, units?.depth, home?.name, home?.label].every(
+      (v) => v == null || typeof v === "string",
+    ) &&
+    [home?.home_deg, home?.via_deg].every(
+      (v) =>
+        v == null ||
+        (Array.isArray(v) && v.length === 7 && v.every(Number.isFinite)),
+    )
+  );
+}
+
 export function isRecording(value: unknown): value is RecordingInfo {
   return (
     object(value) &&
     isSessionId(value.session_id) &&
+    (value.config == null || isSavedConfig(value.config)) &&
     (value.product == null || isProduct(value.product)) &&
     (value.can_edit_product === undefined ||
       typeof value.can_edit_product === "boolean") &&

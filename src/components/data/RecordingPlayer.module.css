@@ -21,6 +21,13 @@
   grid-template-rows: 1fr 1fr;
   aspect-ratio: 17 / 9;
 }
+@media (min-width: 900px) {
+  .cameras {
+    grid-template-columns: 9fr 16fr 16fr;
+    grid-template-rows: 1fr;
+    aspect-ratio: 41 / 9;
+  }
+}
 .view {
   background: #040917;
   position: relative;
@@ -39,6 +46,8 @@
   grid-template-columns: 1fr;
   grid-template-rows: 1fr;
   aspect-ratio: 16 / 10;
+  width: 100%;
+  max-height: 72vh;
 }
 .cameras[data-expanded="true"] .view {
   cursor: zoom-out;

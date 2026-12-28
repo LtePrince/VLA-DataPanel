@@ -2,16 +2,27 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowLeft, FileText, RotateCcw, Save, Tag } from "lucide-react";
+import {
+  ArrowLeft,
+  Camera,
+  FileText,
+  Save,
+  Settings2,
+  Tag,
+} from "lucide-react";
 import { usePreference } from "@/components/settings/preferences";
 import { products } from "@/lib/products";
 import {
+  getPlayback,
   getRecording,
+  playbackCameras,
   setRecordingProduct,
+  type Playback,
+  type PlaybackCamera,
   type RecordingInfo,
 } from "@/lib/recordings";
 import { bytes, duration, statusLabels } from "./recordingDisplay";
-import { RecordingPlayer } from "./RecordingPlayer";
+import { cameraNames, RecordingPlayer } from "./RecordingPlayer";
 import styles from "./RecordingDetail.module.css";
 
 function ProductEditor({
@@ -49,10 +60,10 @@ function ProductEditor({
 
   return (
     <section className={styles.editor}>
-      <h2 className="panel-heading">
-        <Tag size={17} />
+      <span>
+        <Tag size={15} />
         商品标签
-      </h2>
+      </span>
       <select
         aria-label="商品标签"
         value={selected}
@@ -94,7 +105,37 @@ function ProductEditor({
   );
 }
 
-function Metadata({ record }: { record: RecordingInfo }) {
+// 一张归档图像会被多次采样引用。只用本路递增的接收时间计算平均帧率。
+function frameRate(playback: Playback | undefined, camera: PlaybackCamera) {
+  let first = 0n;
+  let last = -1n;
+  let count = 0;
+  for (const frame of playback?.frames ?? []) {
+    const stamp = frame[camera];
+    if (!stamp) continue;
+    const ns = BigInt(stamp);
+    if (ns <= last) continue;
+    if (!count) first = ns;
+    last = ns;
+    count++;
+  }
+  if (count < 2) return "—";
+  const hz = ((count - 1) * 1e9) / Number(last - first);
+  return `${Number(hz.toFixed(2))} Hz`;
+}
+
+function Metadata({
+  record,
+  playback,
+}: {
+  record: RecordingInfo;
+  playback?: Playback;
+}) {
+  const { target_hz, units, home } = record.config ?? {};
+  const points = [
+    ["HOME", home?.home_deg],
+    ["途经点", home?.via_deg],
+  ] as const;
   const utc = usePreference("time") === "utc";
   const start =
     record.started_ns == null
@@ -103,12 +144,7 @@ function Metadata({ record }: { record: RecordingInfo }) {
           timeZone: utc ? "UTC" : undefined,
         });
   return (
-    <section>
-      <h2 className="panel-heading">
-        <FileText size={17} />
-        采集信息
-      </h2>
-      <code className={styles.id}>{record.session_id}</code>
+    <>
       <dl className={styles.info}>
         <div>
           <dt>{utc ? "起始时间 (UTC)" : "起始时间"}</dt>
@@ -126,9 +162,71 @@ function Metadata({ record }: { record: RecordingInfo }) {
           <dt>大小</dt>
           <dd>{bytes(record.size_bytes)}</dd>
         </div>
+        <div>
+          <dt>关节采样频率</dt>
+          <dd>{target_hz == null ? "—" : `${target_hz} Hz`}</dd>
+        </div>
       </dl>
+      <div className={styles.devices}>
+        <div>
+          <h3 title="按各路归档图像的接收时间计算，同一帧只计一次">
+            <Camera size={16} />
+            相机归档帧率
+            {units?.depth && <small>深度单位 {units.depth}</small>}
+          </h3>
+          <dl className={styles.cameras}>
+            {playbackCameras.map((camera) => (
+              <div key={camera}>
+                <dt>{cameraNames[camera]}</dt>
+                <dd>{frameRate(playback, camera)}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <div>
+          <div className={styles.armHeader}>
+            <h3>
+              <Settings2 size={16} />
+              双臂配置
+            </h3>
+            {units?.joints && <small>关节采样单位 {units.joints}</small>}
+            <button disabled type="button" title="关节回放功能尚未开放">
+              Replay
+            </button>
+          </div>
+          {home?.home_deg || home?.via_deg ? (
+            <table aria-label="双臂共用关节角">
+              <thead>
+                <tr>
+                  <th scope="col">关节</th>
+                  {[1, 2, 3, 4, 5, 6, 7].map((j) => (
+                    <th key={j} scope="col">
+                      J{j}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {points.map(
+                  ([label, angles]) =>
+                    angles && (
+                      <tr key={label}>
+                        <th scope="row">{label}</th>
+                        {angles.map((angle, i) => (
+                          <td key={i}>{angle}°</td>
+                        ))}
+                      </tr>
+                    ),
+                )}
+              </tbody>
+            </table>
+          ) : (
+            <p>此记录未保存 HOME 与途经点</p>
+          )}
+        </div>
+      </div>
       {record.error && <p role="alert">{record.error}</p>}
-    </section>
+    </>
   );
 }
 
@@ -136,6 +234,24 @@ export function RecordingDetail({ id }: { id: string }) {
   const [record, setRecord] = useState<RecordingInfo>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [playback, setPlayback] = useState<Playback>();
+  const [playbackError, setPlaybackError] = useState("");
+  const ready =
+    record?.status === "complete" || record?.status === "incomplete";
+
+  useEffect(() => {
+    if (!ready) return;
+    const controller = new AbortController();
+    getPlayback(id, controller.signal).then(
+      (data) => {
+        if (!controller.signal.aborted) setPlayback(data);
+      },
+      (cause) => {
+        if (!controller.signal.aborted) setPlaybackError(cause.message);
+      },
+    );
+    return () => controller.abort();
+  }, [id, ready]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -173,10 +289,6 @@ export function RecordingDetail({ id }: { id: string }) {
         {record && (
           <span data-status={record.status}>{statusLabels[record.status]}</span>
         )}
-        <button type="button" disabled title="关节回放功能尚未开放">
-          <RotateCcw size={16} />
-          关节数据 Replay
-        </button>
       </header>
       {error ? (
         <div className={styles.failure} role="alert">
@@ -194,11 +306,22 @@ export function RecordingDetail({ id }: { id: string }) {
         <p role="status">正在读取采集记录…</p>
       ) : (
         <div className={styles.layout}>
-          <aside className={`panel ${styles.details}`}>
-            <Metadata record={record} />
-            <ProductEditor record={record} onSaved={setRecord} />
-          </aside>
-          <RecordingPlayer id={id} status={record.status} />
+          <section className={`panel ${styles.details}`} aria-label="采集信息">
+            <div className={styles.title}>
+              <h2 className="panel-heading">
+                <FileText size={17} />
+                采集信息
+              </h2>
+              <code>{record.session_id}</code>
+              <ProductEditor record={record} onSaved={setRecord} />
+            </div>
+            <Metadata record={record} playback={playback} />
+          </section>
+          <RecordingPlayer
+            status={record.status}
+            playback={playback}
+            error={playbackError}
+          />
         </div>
       )}
     </>

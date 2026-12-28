@@ -96,9 +96,9 @@
 
 [useRecordings](../../src/components/data/useRecordings.ts) 读取 `{recordings, disk}`。每条记录包含 `session_id`、时间戳 `started_ns` 和 `ended_ns`、时长 `duration_s`、采样数 `samples`、占用 `size_bytes`、状态 `status`、错误 `error` 及 `downloading`、`can_download`、`can_delete`。时间和采样数允许为空，时间只作展示。状态可为 `complete`、`incomplete`、`recording`、`saving` 或 `abnormal`。磁盘容量、已用与剩余空间取自 `disk.total_bytes`、`disk.used_bytes` 和 `disk.free_bytes`。操作前后均以服务器返回的权限和最新列表为准。
 
-[RecordingDetail](../../src/components/data/RecordingDetail.tsx) 根据路径中的会话编号查询详情。录制、保存、下载期间每 3 秒重新读取。列表和详情中的 `product` 缺失时兼容旧记录，仅 `can_edit_product` 为真时开放编辑。保存请求使用 `{"product":{"id":"P001","name":"午餐肉"}}` 或 `{"product":null}`，代理核对商品清单、返回的会话编号与标签。关节数据 Replay 按钮禁用，无控制接口调用。
+[RecordingDetail](../../src/components/data/RecordingDetail.tsx) 根据路径中的会话编号查询详情。录制、保存、下载期间每 3 秒重新读取。列表和详情中的 `product` 缺失时兼容旧记录，仅 `can_edit_product` 为真时开放编辑。保存请求使用 `{"product":{"id":"P001","name":"午餐肉"}}` 或 `{"product":null}`，代理核对商品清单、返回的会话编号与标签。顶部列表只读取归档的 `config.target_hz`、`config.units` 和 `config.home`。Replay 按钮禁用，无控制接口调用。
 
-[RecordingPlayer](../../src/components/data/RecordingPlayer.tsx) 加载归档的 `duration_ms` 与 `frames`。以 `at_ms` 二分定位三路图像，保留文件名中的纳秒字符串。播放中最多预载后续 5 组画面，同一镜头重复时间戳复用图像。当前组的三路加载完成后一起切换，暂停、拖动或隐藏页面时停止播放。单帧只转发 JPEG，深度图由 DataCenter 转为伪彩预览。
+详情页与 [RecordingPlayer](../../src/components/data/RecordingPlayer.tsx) 共用一次回放时间轴请求。每路按归档文件名中的接收时间戳独立去重，跳过缺失或倒序帧。以 BigInt 计算首末纳秒差，再用帧间隔数除以总秒数得到归档帧率。播放器以 `at_ms` 二分定位三路图像，保留文件名中的纳秒字符串。播放中最多预载后续 5 组画面，同一镜头重复时间戳复用图像。当前组的三路加载完成后一起切换，暂停、拖动或隐藏页面时停止播放。单帧只转发 JPEG，深度图由 DataCenter 转为伪彩预览。
 
 代理只允许 DataCenter 生成的会话编号，格式如 `20261228T101203Z-1a2b3c4d5e`。所有路由拒绝查询参数和跨源请求，POST、PUT 和 DELETE 必须带同源 Origin，请求体最多 1 MiB。批量操作拒绝空列表、重复编号和其他字段。列表及删除请求等待上游最多 60 秒。
 
