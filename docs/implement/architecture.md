@@ -57,7 +57,7 @@
 
 任务类型 `kind` 区分位置标定（`position`）和速度校正（`speed`）。`POST /api/gripper/calibration/speed` 返回 202 和速度任务状态，停止沿用 `cancel`。测速时按 `starting → opening → closing → saved` 展示进度，也可进入 `failed` 或 `cancelled`。`result` 始终为空，无手动保存步骤。
 
-`speed` 是开合共用的寄存器设定，`target_speed_mm_s` 为目标闭合速度。`speed_blocked_reason` 只限制测速，`blocked_reason` 同时限制两类任务。旧接口缺少整组速度字段时保留位置标定。速度任务进入 `saved` 后，`speed_result` 提供闭合行程 `distance_mm`、耗时 `elapsed_s`、实测平均速度 `measured_mm_s`、新旧设定 `new_speed` 和 `old_speed`、停止计时时的负载 `end_load`（每格 0.1%）。浏览器只显示结果，不计算或下发新速度。
+`speed` 是开合共用的寄存器设定，`target_close_s` 是目标闭合耗时，默认为 1.0 秒。DataCenter 按 `round(old_speed * elapsed_s / target_close_s)` 校正一次。`speed_blocked_reason` 只限制测速，`blocked_reason` 同时限制两类任务。旧接口未提供 `target_close_s` 时保留位置标定和已有实测记录，目标耗时留空，禁用速度校正。速度任务进入 `saved` 后，`speed_result` 提供闭合行程 `distance_mm`、耗时 `elapsed_s`、实测平均速度 `measured_mm_s`、新旧设定 `new_speed` 和 `old_speed`、停止计时时的负载 `end_load`（每格 0.1%）。浏览器只显示结果，不计算或下发新速度。
 
 ## 采集页模块
 

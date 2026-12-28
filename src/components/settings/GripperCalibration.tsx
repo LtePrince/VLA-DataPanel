@@ -64,16 +64,19 @@ function Values({
 
 function SpeedReport({
   result,
-  target,
+  targetCloseS,
 }: {
   result: SpeedResult;
-  target: number;
+  targetCloseS?: number;
 }) {
   const readings = [
     ["闭合行程", `${result.distance_mm.toFixed(1)} mm`],
-    ["闭合耗时", `${result.elapsed_s.toFixed(3)} s`],
+    ["实测闭合耗时", `${result.elapsed_s.toFixed(3)} s`],
+    [
+      "目标闭合耗时",
+      targetCloseS == null ? "—" : `${targetCloseS.toFixed(3)} s`,
+    ],
     ["实测平均速度", `${result.measured_mm_s.toFixed(1)} mm/s`],
-    ["目标平均速度", `${target} mm/s`],
     ["结束负载", `${(result.end_load / 10).toFixed(1)}%`],
     ["开合设定 speed", `${result.old_speed} → ${result.new_speed}`],
   ];
@@ -111,8 +114,8 @@ function ConfirmStart({
             接近全闭且负载首次达到 20% 时结束计时，随后失能。
           </p>
           <p>
-            以 {speed.target_speed_mm_s} mm/s
-            为目标，按实测全程平均速度校正一次。
+            目标闭合耗时为 {speed.target_close_s}{" "}
+            s，按实测耗时与目标耗时之比校正一次。
             自动保存开合共用的速度设定。加速度不变，不自动复测或重试。
           </p>
         </>
@@ -169,7 +172,7 @@ export function GripperCalibration() {
     canStart &&
     data.speed != null &&
     data.current?.target_open_mm != null &&
-    data.target_speed_mm_s != null &&
+    data.target_close_s != null &&
     data.speed_blocked_reason === null;
   // 现场条件失效后需要重新确认，不能复用原勾选。
   if (confirm && (!canStart || (confirm === "speed" && !canSpeed)))
@@ -224,7 +227,10 @@ export function GripperCalibration() {
         </p>
         {data?.speed != null && (
           <p>
-            开合设定 speed {data.speed} · 闭合目标 {data.target_speed_mm_s} mm/s
+            开合设定 speed {data.speed}
+            {data.target_close_s != null && (
+              <> · 目标闭合耗时 {data.target_close_s} s</>
+            )}
           </p>
         )}
         {active && (
@@ -242,7 +248,8 @@ export function GripperCalibration() {
         )}
         {canStart && !canSpeed && (
           <p className={styles.warning}>
-            {data.speed_blocked_reason || "当前配置或服务版本不支持速度校正。"}
+            {data.speed_blocked_reason ||
+              "当前配置或服务版本不支持按闭合耗时校正。"}
           </p>
         )}
         {(error || readError || data?.blocked_reason) && (
@@ -317,15 +324,15 @@ export function GripperCalibration() {
       {live && (
         <Values current={data?.current ?? null} result={data?.result ?? null} />
       )}
-      {data?.speed_result && data.target_speed_mm_s != null && (
+      {data?.speed_result && (
         <SpeedReport
           result={data.speed_result}
-          target={data.target_speed_mm_s}
+          targetCloseS={data.target_close_s}
         />
       )}
       {confirm && canStart && (
         <ConfirmStart
-          key={`${data.current?.target_open_mm}-${data.target_speed_mm_s}-${data.speed}`}
+          key={`${data.current?.target_open_mm}-${data.target_close_s}-${data.speed}`}
           speed={confirm === "speed" ? data : undefined}
           onClose={() => setConfirm(null)}
           onStart={() => {

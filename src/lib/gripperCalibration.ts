@@ -48,7 +48,7 @@ export type Calibration = {
   blocked_reason: string | null;
   kind?: "position" | "speed";
   speed?: number | null;
-  target_speed_mm_s?: number;
+  target_close_s?: number;
   speed_blocked_reason?: string | null;
   speed_result?: SpeedResult | null;
 };
@@ -92,14 +92,18 @@ function validSpeedFields(v: Record<string, unknown>) {
   if (v.kind === undefined)
     return (
       v.speed === undefined &&
-      v.target_speed_mm_s === undefined &&
+      v.target_close_s === undefined &&
       v.speed_blocked_reason === undefined &&
       v.speed_result === undefined
     );
+  // 上一版仅返回目标速度，仍可查看标定和已有测量，但不能启动耗时校正。
   if (
     (v.kind !== "position" && v.kind !== "speed") ||
     (v.speed !== null && !Number.isInteger(v.speed)) ||
-    !Number.isFinite(v.target_speed_mm_s) ||
+    (v.target_close_s !== undefined &&
+      (typeof v.target_close_s !== "number" ||
+        !Number.isFinite(v.target_close_s) ||
+        v.target_close_s <= 0)) ||
     (v.speed_blocked_reason !== null &&
       typeof v.speed_blocked_reason !== "string")
   )

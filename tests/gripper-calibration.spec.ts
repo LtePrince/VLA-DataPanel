@@ -36,7 +36,7 @@ const speedReady: Calibration = {
   ...idle,
   kind: "position",
   speed: 400,
-  target_speed_mm_s: 200,
+  target_close_s: 1,
   speed_blocked_reason: null,
   speed_result: null,
 };
@@ -45,13 +45,13 @@ const speedSaved: Calibration = {
   job_id,
   kind: "speed",
   state: "saved",
-  speed: 455,
+  speed: 240,
   speed_result: {
     distance_mm: 110,
-    elapsed_s: 0.625,
-    measured_mm_s: 176,
+    elapsed_s: 0.6,
+    measured_mm_s: 110 / 0.6,
     old_speed: 400,
-    new_speed: 455,
+    new_speed: 240,
     end_load: 203,
   },
 };
@@ -264,7 +264,7 @@ test("演示、状态不完整或后端忙均禁止标定", async ({ page }) => 
   expect(writes).toEqual([]);
 });
 
-test("速度校正只提交一次，显示校正前实测值和已保存的开合设定", async ({
+test("速度校正只提交一次，对比实测和目标闭合耗时并展示新旧设定", async ({
   page,
 }) => {
   state = speedReady;
@@ -272,11 +272,12 @@ test("速度校正只提交一次，显示校正前实测值和已保存的开�
   await page.goto("/settings");
   const card = panel(page);
   await expect(card).toContainText("开合设定 speed 400");
+  await expect(card).toContainText("目标闭合耗时 1 s");
   await button(page, "速度校正").click();
   const dialog = page.getByRole("dialog", { name: "左夹爪 · 速度校正" });
   await expect(dialog).toContainText(/张开至 110 mm.*闭合计时.*20%.*失能/);
   await expect(dialog).toContainText(
-    /200 mm\/s.*全程平均速度.*自动保存.*加速度不变/,
+    /目标闭合耗时为 1 s.*实测耗时与目标耗时之比.*自动保存.*加速度不变/,
   );
   await expect(dialog).toContainText("夹爪空载");
   await expect(button(page, "确认校正")).toBeDisabled();
@@ -293,15 +294,23 @@ test("速度校正只提交一次，显示校正前实测值和已保存的开�
   await expect(card).toContainText("速度设定已保存");
   await expect(button(page, "保存标定结果")).toHaveCount(0);
   await page.reload();
-  await expect(card).toContainText("开合设定 speed 455");
+  await expect(card).toContainText("开合设定 speed 240");
   await expect(card).toContainText("本次未复测新设定");
+  await expect(card.locator("dt")).toHaveText([
+    "闭合行程",
+    "实测闭合耗时",
+    "目标闭合耗时",
+    "实测平均速度",
+    "结束负载",
+    "开合设定 speed",
+  ]);
   await expect(card.locator("dd")).toHaveText([
     "110.0 mm",
-    "0.625 s",
-    "176.0 mm/s",
-    "200 mm/s",
+    "0.600 s",
+    "1.000 s",
+    "183.3 mm/s",
     "20.3%",
-    "400 → 455",
+    "400 → 240",
   ]);
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
@@ -309,6 +318,25 @@ test("速度校正只提交一次，显示校正前实测值和已保存的开�
   expect(writes).toEqual([
     ["POST", calibrationApi + "/speed", { confirmed: true }],
   ]);
+});
+
+test("仅有旧目标速度时保留位置标定和历史实测值，不允许按耗时校正", async ({
+  page,
+}) => {
+  const legacyGoal = { target_close_s: undefined, target_speed_mm_s: 200 };
+  state = { ...speedReady, ...legacyGoal };
+  await page.goto("/settings");
+  const card = panel(page);
+  await expect(card).toContainText("不支持按闭合耗时校正");
+  await expect(button(page, "速度校正")).toBeDisabled();
+  await expect(button(page, "开始自动标定")).toBeEnabled();
+  await expect(card).not.toContainText(/目标闭合耗时|200 mm\/s/);
+  state = { ...speedSaved, ...legacyGoal };
+  await page.reload();
+  await expect(card.locator("dd").nth(1)).toHaveText("0.600 s");
+  await expect(card.locator("dd").nth(2)).toHaveText("—");
+  await expect(button(page, "速度校正")).toBeDisabled();
+  expect(writes).toEqual([]);
 });
 
 test("测速单独受限时允许位置标定，位置预览期间不能测速", async ({ page }) => {
@@ -362,7 +390,9 @@ test("速度结果与任务阶段一致，旧版位置标定状态仍有效", ()
   for (const s of [
     { ...idle, kind: "speed" },
     { ...speedReady, kind: "unknown" },
-    { ...speedReady, target_speed_mm_s: "200" },
+    { ...speedReady, target_close_s: "1" },
+    { ...speedReady, target_close_s: 0 },
+    { ...speedReady, target_close_s: -1 },
     { ...speedReady, kind: "speed", state: "ready", job_id, result },
     { ...speedSaved, speed_result: null },
     { ...speedSaved, kind: "position" },
@@ -399,6 +429,7 @@ test("代理只接收同源指定动作，不代传修改标定参数的请求",
     ["speed", { confirmed: false }],
     ["speed", { job_id }],
     ["speed", { confirmed: true, speed: 999 }],
+    ["speed", { confirmed: true, target_close_s: 1 }],
     ["speed?x=1", data],
     ["write", { job_id }],
     ["save", { job_id, closed_count: 1 }],
