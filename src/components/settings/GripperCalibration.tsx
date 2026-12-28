@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  Gauge,
   Play,
   RulerDimensionLine,
   Save,
@@ -10,8 +11,11 @@ import {
 } from "lucide-react";
 import { Modal } from "@/components/collection/CollectorDialog";
 import {
+  type Calibration,
+  type CalibrationStart,
   type CalibrationValues,
-  phases,
+  type SpeedResult,
+  phaseText,
   running,
 } from "@/lib/gripperCalibration";
 import { useCalibration } from "./useCalibration";
@@ -58,22 +62,68 @@ function Values({
   );
 }
 
+function SpeedReport({
+  result,
+  target,
+}: {
+  result: SpeedResult;
+  target: number;
+}) {
+  const readings = [
+    ["闭合行程", `${result.distance_mm.toFixed(1)} mm`],
+    ["闭合耗时", `${result.elapsed_s.toFixed(3)} s`],
+    ["实测平均速度", `${result.measured_mm_s.toFixed(1)} mm/s`],
+    ["目标平均速度", `${target} mm/s`],
+    ["结束负载", `${(result.end_load / 10).toFixed(1)}%`],
+    ["开合设定 speed", `${result.old_speed} → ${result.new_speed}`],
+  ];
+  return (
+    <dl className={styles.report} aria-label="速度校正结果">
+      {readings.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 function ConfirmStart({
+  speed,
   onClose,
   onStart,
 }: {
+  speed?: Calibration;
   onClose: () => void;
   onStart: () => void;
 }) {
   const [confirmed, setConfirmed] = useState(false);
   return (
-    <Modal title="左夹爪 · 自动标定" onClose={onClose}>
-      <p>
-        左夹爪将自动闭合，再张开寻找两端，结束后失能。标定完成后，可先对比结果再保存。
-      </p>
+    <Modal
+      title={speed ? "左夹爪 · 速度校正" : "左夹爪 · 自动标定"}
+      onClose={onClose}
+    >
+      {speed ? (
+        <>
+          <p>
+            左夹爪会张开至 {speed.current?.target_open_mm} mm，再闭合计时。
+            接近全闭且负载首次达到 20% 时结束计时，随后失能。
+          </p>
+          <p>
+            以 {speed.target_speed_mm_s} mm/s
+            为目标，按实测全程平均速度校正一次。
+            自动保存开合共用的速度设定。加速度不变，不自动复测或重试。
+          </p>
+        </>
+      ) : (
+        <p>
+          左夹爪将自动闭合，再张开寻找两端，结束后失能。标定完成后，可先对比结果再保存。
+        </p>
+      )}
       <p className={common.warning}>
         <TriangleAlert size={14} aria-hidden="true" />{" "}
-        夹爪会实际运动，请将手和物品移出开合范围。离开页面不会停止标定。
+        夹爪会实际运动，请将手和物品移出开合范围。离开页面不会停止任务。
       </p>
       <label className={common.check}>
         <input
@@ -93,7 +143,7 @@ function ConfirmStart({
           disabled={!confirmed}
           onClick={onStart}
         >
-          确认标定
+          {speed ? "确认校正" : "确认标定"}
         </button>
       </footer>
     </Modal>
@@ -110,13 +160,20 @@ export function GripperCalibration() {
     submit,
     stopRequested,
   } = useCalibration();
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<CalibrationStart | null>(null);
   const active = running(data?.state);
   const ready = data?.state === "ready";
   const blocked = !data || !!pending || !!readError || !!data.blocked_reason;
   const canStart = !blocked && !active && !ready && !!data.current;
+  const canSpeed =
+    canStart &&
+    data.speed != null &&
+    data.current?.target_open_mm != null &&
+    data.target_speed_mm_s != null &&
+    data.speed_blocked_reason === null;
   // 现场条件失效后需要重新确认，不能复用原勾选。
-  if (confirm && !canStart) setConfirm(false);
+  if (confirm && (!canStart || (confirm === "speed" && !canSpeed)))
+    setConfirm(null);
   const status = !live
     ? "演示模式"
     : readError
@@ -124,7 +181,7 @@ export function GripperCalibration() {
       : active && stopRequested
         ? "正在停止"
         : data
-          ? phases[data.state]
+          ? phaseText(data)
           : "读取中…";
   const error = data?.error || commandError;
   return (
@@ -165,14 +222,28 @@ export function GripperCalibration() {
             ? "自动测量开合端点。夹持目标为全闭点减 100 格。"
             : "演示模式未连接 DataCenter，无法操作左夹爪。"}
         </p>
+        {data?.speed != null && (
+          <p>
+            开合设定 speed {data.speed} · 闭合目标 {data.target_speed_mm_s} mm/s
+          </p>
+        )}
         {active && (
-          <p className={styles.warning}>请远离夹爪。离开页面不会停止标定。</p>
+          <p className={styles.warning}>请远离夹爪。离开页面不会停止任务。</p>
         )}
         {ready && (
           <p>请核对新旧参数。保存后，下次回 HOME 或跟随将使用新配置。</p>
         )}
         {data?.state === "saved" && (
-          <p>标定结果已保存到 DataCenter，下次回 HOME 或跟随时生效。</p>
+          <p>
+            {data.kind === "speed"
+              ? "开合速度已自动保存。实测值来自校正前，本次未复测新设定。"
+              : "标定结果已保存到 DataCenter，下次回 HOME 或跟随时生效。"}
+          </p>
+        )}
+        {canStart && !canSpeed && (
+          <p className={styles.warning}>
+            {data.speed_blocked_reason || "当前配置或服务版本不支持速度校正。"}
+          </p>
         )}
         {(error || readError || data?.blocked_reason) && (
           <div role="alert" className={styles.warning}>
@@ -195,7 +266,9 @@ export function GripperCalibration() {
               <Square size={15} aria-hidden="true" />
               {stopRequested || pending === "cancel"
                 ? "已请求停止"
-                : "停止标定"}
+                : data?.kind === "speed"
+                  ? "停止校正"
+                  : "停止标定"}
             </button>
           ) : ready ? (
             <>
@@ -217,28 +290,47 @@ export function GripperCalibration() {
               </button>
             </>
           ) : (
-            <button
-              type="button"
-              className={common.primary}
-              aria-haspopup="dialog"
-              disabled={!canStart}
-              onClick={() => setConfirm(true)}
-            >
-              <Play size={15} aria-hidden="true" />
-              {pending === "start" ? "正在启动…" : "开始自动标定"}
-            </button>
+            <>
+              <button
+                type="button"
+                className={common.primary}
+                aria-haspopup="dialog"
+                disabled={!canStart}
+                onClick={() => setConfirm("start")}
+              >
+                <Play size={15} aria-hidden="true" />
+                {pending === "start" ? "正在启动…" : "开始自动标定"}
+              </button>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                disabled={!canSpeed}
+                onClick={() => setConfirm("speed")}
+              >
+                <Gauge size={15} aria-hidden="true" />
+                {pending === "speed" ? "正在启动…" : "速度校正"}
+              </button>
+            </>
           )}
         </div>
       </div>
       {live && (
         <Values current={data?.current ?? null} result={data?.result ?? null} />
       )}
+      {data?.speed_result && data.target_speed_mm_s != null && (
+        <SpeedReport
+          result={data.speed_result}
+          target={data.target_speed_mm_s}
+        />
+      )}
       {confirm && canStart && (
         <ConfirmStart
-          onClose={() => setConfirm(false)}
+          key={`${data.current?.target_open_mm}-${data.target_speed_mm_s}-${data.speed}`}
+          speed={confirm === "speed" ? data : undefined}
+          onClose={() => setConfirm(null)}
           onStart={() => {
-            setConfirm(false);
-            void submit("start");
+            setConfirm(null);
+            void submit(confirm);
           }}
         />
       )}

@@ -74,6 +74,21 @@
 .values td[data-result="true"] {
   color: var(--accent);
 }
+.report {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: var(--gap);
+  color: var(--secondary);
+  font-size: 13px;
+}
+.report dd {
+  margin-top: 4px;
+  color: var(--accent);
+  font: 500 14px/1.5 var(--mono);
+}
 @media (max-width: 860px) {
   .card {
     grid-template-columns: minmax(0, 1fr);
@@ -86,5 +101,13 @@
   }
   .info .actions button {
     padding-inline: 12px;
+  }
+  .report {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 520px) {
+  .report {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

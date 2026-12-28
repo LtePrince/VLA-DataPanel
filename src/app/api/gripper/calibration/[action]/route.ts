@@ -60,8 +60,12 @@ export async function POST(
         response.status,
         typeof data?.detail === "string" ? data.detail : unknown,
       );
-    const expected = action === "start" || action === "cancel" ? 202 : 200;
-    if (response.status !== expected || !isCalibration(data))
+    const expected = action === "save" || action === "discard" ? 200 : 202;
+    if (
+      response.status !== expected ||
+      !isCalibration(data) ||
+      (action === "speed" && data.kind !== "speed")
+    )
       return fail(502, unknown);
     return Response.json(data, { status: response.status, headers });
   } catch {

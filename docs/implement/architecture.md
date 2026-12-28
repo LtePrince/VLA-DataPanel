@@ -51,9 +51,13 @@
 
 ## 左夹爪标定
 
-[GripperCalibration](../../src/components/settings/GripperCalibration.tsx) 提供现场确认和结果预览，演示时不发送请求。[useCalibration](../../src/components/settings/useCalibration.ts) 在现场进入页面时读取当前任务，寻端中每轮间隔 600 ms，其他阶段间隔 4 秒。提交动作时暂停轮询，写入只发一次，响应丢失后重新查询。刷新页面只恢复 DataCenter 仍持有的任务和结果。浏览器不保存标定值。
+[GripperCalibration](../../src/components/settings/GripperCalibration.tsx) 提供现场确认和结果预览，演示时不发送请求。[useCalibration](../../src/components/settings/useCalibration.ts) 在现场进入页面时读取当前任务，寻端和测速中每轮间隔 600 ms，其他阶段间隔 4 秒。提交动作时暂停轮询，写入只发一次，响应丢失后重新查询。刷新页面只恢复 DataCenter 仍持有的任务和结果。浏览器不保存标定值。
 
-同源 POST 只接受 `start`、`cancel`、`save` 和 `discard`。启动请求仅传 `{"confirmed":true}`，其余请求仅传当前 `job_id`。启动和停止成功返回 202，保存和放弃返回 200。[状态校验](../../src/lib/gripperCalibration.ts) 要求运行中及待保存的任务带有编号，待保存时提供 `result`。`current` 和 `result` 中的 `open_mm`、`open_count` 表示机械全开时的指尖间距和编码器位置。`target_open_mm`、`target_open_count` 表示日常张开目标的间距和编码器位置。界面直接展示 DataCenter 计算的张开目标和夹持目标，用全开和全闭的差值计算行程。旧接口同时缺少两个张开目标字段时，保留原最大开度显示，目标格数留空。配置持久化、硬件互斥及任务归属由 DataCenter 负责。
+同源 POST 只接受 `start`、`speed`、`cancel`、`save` 和 `discard`。启动位置标定或速度校正仅传 `{"confirmed":true}`，其余请求仅传当前 `job_id`。启动和停止成功返回 202，保存和放弃返回 200。[状态校验](../../src/lib/gripperCalibration.ts) 要求运行中及待保存的任务带有编号，待保存时提供 `result`。`current` 和 `result` 中的 `open_mm`、`open_count` 表示机械全开时的指尖间距和编码器位置。`target_open_mm`、`target_open_count` 表示日常张开目标的间距和编码器位置。界面直接展示 DataCenter 计算的张开目标和夹持目标，用全开和全闭的差值计算行程。旧接口同时缺少两个张开目标字段时，保留原最大开度显示，目标格数留空。配置持久化、硬件互斥及任务归属由 DataCenter 负责。
+
+任务类型 `kind` 区分位置标定（`position`）和速度校正（`speed`）。`POST /api/gripper/calibration/speed` 返回 202 和速度任务状态，停止沿用 `cancel`。测速时按 `starting → opening → closing → saved` 展示进度，也可进入 `failed` 或 `cancelled`。`result` 始终为空，无手动保存步骤。
+
+`speed` 是开合共用的寄存器设定，`target_speed_mm_s` 为目标闭合速度。`speed_blocked_reason` 只限制测速，`blocked_reason` 同时限制两类任务。旧接口缺少整组速度字段时保留位置标定。速度任务进入 `saved` 后，`speed_result` 提供闭合行程 `distance_mm`、耗时 `elapsed_s`、实测平均速度 `measured_mm_s`、新旧设定 `new_speed` 和 `old_speed`、停止计时时的负载 `end_load`（每格 0.1%）。浏览器只显示结果，不计算或下发新速度。
 
 ## 采集页模块
 
@@ -95,8 +99,8 @@
 
 | 本站路径                                      | 环境变量                 | Python 服务路径                             | 内容                                   |
 | --------------------------------------------- | ------------------------ | ------------------------------------------- | -------------------------------------- |
-| `/api/gripper/calibration`                    | `DATACENTER_BACKEND_URL` | `/api/gripper/calibration`                  | GET 当前配置、任务进度与待保存结果     |
-| `/api/gripper/calibration/{action}`           | `DATACENTER_BACKEND_URL` | `/api/gripper/calibration/{action}`         | POST 启动、停止、保存或放弃标定        |
+| `/api/gripper/calibration`                    | `DATACENTER_BACKEND_URL` | `/api/gripper/calibration`                  | GET 当前配置、进度及位置或速度结果     |
+| `/api/gripper/calibration/{action}`           | `DATACENTER_BACKEND_URL` | `/api/gripper/calibration/{action}`         | POST 启动标定或测速、停止、保存或放弃  |
 | `/api/arms/{side}/joints`                     | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/joints`                   | 七轴反馈、法兰位姿、控制器状态和协作锁 |
 | `/api/arms/{side}/mode`                       | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/mode`                     | POST 单臂人工切换并核对反馈            |
 | `/api/arms/{side}/initialize`                 | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/initialize`               | POST 单臂初始化并核对完成回执          |

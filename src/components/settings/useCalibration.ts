@@ -59,7 +59,9 @@ export function useCalibration() {
   async function submit(action: CalibrationAction) {
     if (!data || !live || sending.current) return;
     const body =
-      action === "start" ? { confirmed: true } : { job_id: data.job_id };
+      action === "start" || action === "speed"
+        ? { confirmed: true }
+        : { job_id: data.job_id };
     sending.current = true;
     setPending(action);
     setCommandError("");
