@@ -6,6 +6,7 @@ import { LiveArmContext } from "@/components/arm/LiveArmContext";
 import { usePreference } from "@/components/settings/preferences";
 import { recordingApi } from "@/lib/api/routes";
 import { BatchExplorer } from "./BatchExplorer";
+import { DataPagination, useDataPages } from "./DataPagination";
 import { DeleteDialog } from "./DeleteDialog";
 import { RecordingOverview } from "./RecordingOverview";
 import { RecordingTable } from "./RecordingTable";
@@ -52,19 +53,37 @@ function RecordingExplorer() {
       (!date || row.start.startsWith(date)) &&
       (!status || row.status === status),
   );
-  const available = visible.filter((row) => row.download || row.remove);
-  const chosen = available.filter((row) => selected.has(row.session_id));
-  const all = chosen.length > 0 && chosen.length === available.length;
+  const { listRef, pageRows, resetPage, pagination } = useDataPages(visible);
+  const available = pageRows.filter((row) => row.download || row.remove);
+  const chosen = visible.filter(
+    (row) => selected.has(row.session_id) && (row.download || row.remove),
+  );
+  const selectedOnPage = available.filter((row) =>
+    selected.has(row.session_id),
+  );
+  const all =
+    available.length > 0 && selectedOnPage.length === available.length;
   const ids = chosen.map((row) => row.session_id);
   const deletable = new Set(
     rows.filter((row) => row.remove).map((row) => row.session_id),
   );
 
-  function toggle(id: string) {
-    const next = new Set(selected);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setSelected(next);
+  function changeFilters(nextDate: string, nextStatus: string) {
+    setDate(nextDate);
+    setStatus(nextStatus);
+    resetPage();
+    setSelected(new Set());
+  }
+
+  function select(ids: string[], checked: boolean) {
+    setSelected((previous) => {
+      const next = new Set(previous);
+      for (const id of ids) {
+        if (checked) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
   }
 
   async function confirm() {
@@ -76,7 +95,11 @@ function RecordingExplorer() {
   return (
     <>
       <RecordingOverview data={api.data} />
-      <section className={`panel ${styles.library}`} aria-label="设备采集数据">
+      <section
+        ref={listRef}
+        className={`panel ${styles.library}`}
+        aria-label="设备采集数据"
+      >
         <header className={styles.header}>
           <h2 className="panel-heading">
             <ListChecks size={19} />
@@ -103,18 +126,12 @@ function RecordingExplorer() {
               aria-label="采集日期"
               type="date"
               value={date}
-              onChange={(event) => {
-                setDate(event.target.value);
-                setSelected(new Set());
-              }}
+              onChange={(event) => changeFilters(event.target.value, status)}
             />
             <select
               aria-label="采集状态"
               value={status}
-              onChange={(event) => {
-                setStatus(event.target.value);
-                setSelected(new Set());
-              }}
+              onChange={(event) => changeFilters(date, event.target.value)}
             >
               <option value="">全部状态</option>
               {Object.entries(statusLabels).map(([key, label]) => (
@@ -124,15 +141,7 @@ function RecordingExplorer() {
               ))}
             </select>
             {(date || status) && (
-              <button
-                onClick={() => {
-                  setDate("");
-                  setStatus("");
-                  setSelected(new Set());
-                }}
-              >
-                清除筛选
-              </button>
+              <button onClick={() => changeFilters("", "")}>清除筛选</button>
             )}
           </div>
           <form
@@ -149,21 +158,21 @@ function RecordingExplorer() {
             <label>
               <input
                 type="checkbox"
-                aria-label="全选当前列表"
+                aria-label="全选本页"
                 disabled={!available.length}
                 checked={all}
                 ref={(node) => {
-                  if (node) node.indeterminate = !all && chosen.length > 0;
+                  if (node)
+                    node.indeterminate = !all && selectedOnPage.length > 0;
                 }}
-                onChange={() =>
-                  setSelected(
-                    all
-                      ? new Set()
-                      : new Set(available.map((row) => row.session_id)),
+                onChange={(event) =>
+                  select(
+                    available.map((row) => row.session_id),
+                    event.target.checked,
                   )
                 }
               />
-              全选
+              全选本页
             </label>
             <span>已选 {ids.length} 条</span>
             {ids.length > 1 &&
@@ -206,9 +215,9 @@ function RecordingExplorer() {
         )}
         {visible.length ? (
           <RecordingTable
-            rows={visible}
+            rows={pageRows}
             selected={selected}
-            toggle={toggle}
+            toggle={(id) => select([id], !selected.has(id))}
             download={api.startDownload}
             remove={setDeleting}
           />
@@ -223,6 +232,7 @@ function RecordingExplorer() {
             </p>
           )
         )}
+        <DataPagination label="采集记录分页" {...pagination} />
       </section>
       <iframe
         hidden

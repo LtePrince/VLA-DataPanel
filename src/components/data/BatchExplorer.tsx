@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Search } from "lucide-react";
 import { sources, resultOf } from "@/lib/samples/batches";
 import { useBatches } from "@/lib/samples/storage";
+import { DataPagination, useDataPages } from "./DataPagination";
 import { QualityReport } from "./QualityReport";
 import styles from "./BatchExplorer.module.css";
 
@@ -15,6 +16,15 @@ export function BatchExplorer() {
   const [query, setQuery] = useState("");
   const [source, setSource] = useState("全部");
   const [pending, setPending] = useState(false);
+  const visible = batches.filter(
+    (item) =>
+      (source === "全部" || item.source === source) &&
+      [item.id, item.product].some((text) =>
+        text.toLowerCase().includes(query.trim().toLowerCase()),
+      ) &&
+      (!pending || item.episodes.some((ep) => resultOf(ep) === "待判")),
+  );
+  const { listRef, pageRows, resetPage, pagination } = useDataPages(visible);
 
   const id = params.get("batch");
   if (id) {
@@ -27,23 +37,18 @@ export function BatchExplorer() {
       </section>
     );
   }
-  const visible = batches.filter(
-    (item) =>
-      (source === "全部" || item.source === source) &&
-      [item.id, item.product].some((text) =>
-        text.toLowerCase().includes(query.trim().toLowerCase()),
-      ) &&
-      (!pending || item.episodes.some((ep) => resultOf(ep) === "待判")),
-  );
   return (
-    <section className={`panel ${styles.library}`}>
+    <section ref={listRef} className={`panel ${styles.library}`}>
       <div className={styles.toolbar}>
         <div className="segmented" role="group" aria-label="采集来源">
           {["全部", ...sources].map((item) => (
             <button
               key={item}
               aria-pressed={source === item}
-              onClick={() => setSource(item)}
+              onClick={() => {
+                setSource(item);
+                resetPage();
+              }}
             >
               {item}
             </button>
@@ -53,7 +58,10 @@ export function BatchExplorer() {
           <input
             type="checkbox"
             checked={pending}
-            onChange={(e) => setPending(e.target.checked)}
+            onChange={(e) => {
+              setPending(e.target.checked);
+              resetPage();
+            }}
           />
           只看待判
         </label>
@@ -62,7 +70,10 @@ export function BatchExplorer() {
           <input
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              resetPage();
+            }}
             placeholder="搜索商品或批次编号"
             aria-label="搜索商品或批次编号"
           />
@@ -81,7 +92,7 @@ export function BatchExplorer() {
           </tr>
         </thead>
         <tbody>
-          {visible.map((item) => {
+          {pageRows.map((item) => {
             const results = item.episodes.map(resultOf);
             return (
               <tr key={item.id}>
@@ -120,6 +131,7 @@ export function BatchExplorer() {
         </tbody>
       </table>
       {!visible.length && <p className={styles.empty}>没有符合条件的批次</p>}
+      <DataPagination label="采集批次分页" {...pagination} />
       <footer>共 {visible.length} 批 · 记录保存在当前浏览器</footer>
     </section>
   );

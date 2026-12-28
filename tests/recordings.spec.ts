@@ -142,7 +142,7 @@ test("原生单条和多选下载保留 ZIP 文件名，下载错误在原页显
   const file = await single;
   expect(file.suggestedFilename()).toBe(first + ".zip");
   expect(await file.failure()).toBeNull();
-  await page.getByLabel("全选当前列表").check();
+  await page.getByLabel("全选本页").check();
   const batch = page.waitForEvent("download");
   await button(page, "下载所选").click();
   expect((await batch).suggestedFilename()).toBe("recordings-2.zip");
@@ -168,7 +168,7 @@ test("永久删除先核对记录，取消不提交，批量删除后刷新而�
   await expect(dialog).toContainText(first);
   await button(page, "取消").click();
   expect(operations).toEqual([]);
-  await page.getByLabel("全选当前列表").check();
+  await page.getByLabel("全选本页").check();
   await button(page, "删除所选").click();
   await expect(dialog).toContainText("2 MiB");
   await expect(dialog).toContainText(first);
@@ -185,6 +185,70 @@ test("永久删除先核对记录，取消不提交，批量删除后刷新而�
       { session_ids: [second, first], confirmed: true },
     ],
   ]);
+});
+
+test.describe("采集记录分页", () => {
+  test.beforeEach(async () => {
+    for (let day = 25; day >= 6; day--) {
+      const date = String(day).padStart(2, "0");
+      rows.push(record(`202612${date}T100000Z-0000000001`, day));
+    }
+  });
+
+  test("每页最多十条，全选跳过保存中记录且跨页保留勾选", async ({ page }) => {
+    await page.goto("/data");
+    const entries = page.getByRole("checkbox", { name: /^选择 / });
+    const selectPage = page.getByLabel("全选本页");
+    await expect(entries).toHaveCount(10);
+    await expect(button(page, "上一页")).toBeDisabled();
+    await selectPage.check();
+    await expect(page.getByText("已选 9 条")).toBeVisible();
+    await expect(page.getByLabel("选择 " + active)).not.toBeChecked();
+    await button(page, "下一页").click();
+    await expect(entries).toHaveCount(10);
+    await expect(selectPage).not.toBeChecked();
+    const extra = page.getByLabel("选择 " + rows[10].session_id);
+    await extra.check();
+    await expect(page.getByText("已选 10 条")).toBeVisible();
+    await button(page, "上一页").click();
+    await expect(selectPage).toBeChecked();
+    await selectPage.uncheck();
+    await button(page, "下一页").click();
+    await expect(extra).toBeChecked();
+    await expect(page.getByText("已选 1 条")).toBeVisible();
+    await page.getByLabel("采集状态").selectOption("complete");
+    await expect(button(page, "第 1 页")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(page.getByText(first)).toBeVisible();
+    await expect(button(page, "删除所选")).toBeDisabled();
+  });
+
+  test("窄屏可跳至末页，批量删空后回到上一页", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto("/data");
+    await button(page, "第 3 页").click();
+    const entries = page.getByRole("checkbox", { name: /^选择 / });
+    await expect(entries).toHaveCount(3);
+    await expect(button(page, "下一页")).toBeDisabled();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(360);
+    const ids = rows.slice(20).map((row) => row.session_id);
+    await page.getByLabel("全选本页").check();
+    await button(page, "删除所选").click();
+    await button(page, "确认永久删除").click();
+    await expect(button(page, "第 2 页")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(entries).toHaveCount(10);
+    await expect(button(page, "下一页")).toBeDisabled();
+    expect(operations).toEqual([
+      ["POST", endpoint + "/delete", { session_ids: ids, confirmed: true }],
+    ]);
+  });
 });
 
 test("单条删除遇到并发占用后显示冲突并保留数据", async ({ page }) => {

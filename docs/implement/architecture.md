@@ -88,7 +88,9 @@
 
 [`/data`](../../src/app/data/page.tsx) 按 `LiveArmContext` 在现场采集记录与本地演示批次之间选择。只要设置了 `DATACENTER_BACKEND_URL`，页面就从 [DataCenter 代理](../../src/app/api/v1/recordings) 读写，地址无效、请求失败或响应结构异常时报告错误。旧版 `MANAGER_BACKEND_URL` 只供独立的兼容查询使用。
 
-[DataWorkspace](../../src/components/data/DataWorkspace.tsx) 管理筛选和选中项。[RecordingOverview](../../src/components/data/RecordingOverview.tsx) 汇总全部会话和磁盘空间，[RecordingTable](../../src/components/data/RecordingTable.tsx) 展示筛选结果，[DeleteDialog](../../src/components/data/DeleteDialog.tsx) 在确认前列出即将移除的记录。
+[DataWorkspace](../../src/components/data/DataWorkspace.tsx) 管理现场筛选和跨页选中的会话编号。[RecordingOverview](../../src/components/data/RecordingOverview.tsx) 汇总全部会话和磁盘空间，[RecordingTable](../../src/components/data/RecordingTable.tsx) 只展示当前页，[DeleteDialog](../../src/components/data/DeleteDialog.tsx) 在确认前列出即将移除的记录。
+
+现场记录和 [演示批次](../../src/components/data/BatchExplorer.tsx) 共用 [DataPagination](../../src/components/data/DataPagination.tsx)。浏览器先筛选再分页，每页最多 10 条。更改筛选时回到第一页，刷新或删除后若当前页超出范围则回到新的末页。列表接口仍返回全部会话。
 
 [useRecordings](../../src/components/data/useRecordings.ts) 读取 `{recordings, disk}`。每条记录包含 `session_id`、时间戳 `started_ns` 和 `ended_ns`、时长 `duration_s`、样本数 `samples`、占用 `size_bytes`、状态 `status`、错误 `error` 及 `downloading`、`can_download`、`can_delete`。时间和样本数允许为空，时间只作展示。状态可为 `complete`、`incomplete`、`recording`、`saving` 或 `abnormal`。磁盘容量、已用与剩余空间取自 `disk.total_bytes`、`disk.used_bytes` 和 `disk.free_bytes`。操作前后均以服务器返回的权限和最新列表为准。
 
