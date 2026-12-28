@@ -53,7 +53,7 @@
 
 [GripperCalibration](../../src/components/settings/GripperCalibration.tsx) 提供现场确认和结果预览，演示时不发送请求。[useCalibration](../../src/components/settings/useCalibration.ts) 在现场进入页面时读取当前任务，寻端中每轮间隔 600 ms，其他阶段间隔 4 秒。提交动作时暂停轮询，写入只发一次，响应丢失后重新查询。刷新页面只恢复 DataCenter 仍持有的任务和结果。浏览器不保存标定值。
 
-同源 POST 只接受 `start`、`cancel`、`save` 和 `discard`。启动请求仅传 `{"confirmed":true}`，其余请求仅传当前 `job_id`。启动和停止成功返回 202，保存和放弃返回 200。[状态校验](../../src/lib/gripperCalibration.ts) 要求运行中及待保存的任务带有编号，待保存时提供 `result`。界面直接展示 DataCenter 计算的夹持目标，用全开和全闭的差值计算行程。配置持久化、硬件互斥及任务归属由 DataCenter 负责。
+同源 POST 只接受 `start`、`cancel`、`save` 和 `discard`。启动请求仅传 `{"confirmed":true}`，其余请求仅传当前 `job_id`。启动和停止成功返回 202，保存和放弃返回 200。[状态校验](../../src/lib/gripperCalibration.ts) 要求运行中及待保存的任务带有编号，待保存时提供 `result`。`current` 和 `result` 中的 `open_mm`、`open_count` 表示机械全开时的指尖间距和编码器位置。`target_open_mm`、`target_open_count` 表示日常张开目标的间距和编码器位置。界面直接展示 DataCenter 计算的张开目标和夹持目标，用全开和全闭的差值计算行程。旧接口同时缺少两个张开目标字段时，保留原最大开度显示，目标格数留空。配置持久化、硬件互斥及任务归属由 DataCenter 负责。
 
 ## 采集页模块
 
@@ -63,7 +63,7 @@
 
 采集状态中的 `shadow.gripper_mode` 可为 `off`、`observe`、`follow` 或 `invalid`。信号灯展示配置，不能据此判断夹爪实际运动状态。影子启停确认框按 `follow` 配置提示使能、卸力与右爪回弹，不根据 `gripper_configured` 推测跟随方式。
 
-两种 `return_home` [确认框](../../src/components/collection/CollectorDialog.tsx) 均以 `shadow.gripper_managed=true` 为准提示先给左爪卸力，再让双臂按原路径回位。同时启用 `shadow.gripper_open_on_start` 时，两种确认框都说明双臂到达 HOME 后才让左爪原位使能、低速全开。独立回位接着卸力，影子回位接着等待夹爪对位并恢复跟随。DataCenter 负责执行与核验，前端只发送一次原有回位请求，不单独发送夹爪指令。
+两种 `return_home` [确认框](../../src/components/collection/CollectorDialog.tsx) 均以 `shadow.gripper_managed=true` 为准提示先给左爪卸力，再让双臂按原路径回位。同时启用 `shadow.gripper_open_on_start` 时，两种确认框都说明双臂到达 HOME 后才让左爪原位使能、低速张开至设定的指尖间距。独立回位接着卸力，影子回位接着等待夹爪对位并恢复跟随。DataCenter 负责执行与核验，前端只发送一次原有回位请求，不单独发送夹爪指令。
 
 [采集状态校验](../../src/lib/collector.ts) 允许缺省 `shadow.gripper_open_on_start`，提供时只接受布尔值。开启影子模式和恢复跟随的确认框按该字段提示自动张爪与夹爪对位，按 `gripper_spring` 提示右爪回弹。操作请求不包含夹爪配置。
 

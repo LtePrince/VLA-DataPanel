@@ -18,10 +18,11 @@ import { useCalibration } from "./useCalibration";
 import common from "@/components/collection/Collector.module.css";
 import styles from "./GripperCalibration.module.css";
 
-const rows: [string, (v: CalibrationValues) => number][] = [
+const rows: [string, (v: CalibrationValues) => number | undefined][] = [
   ["全闭位置", (v) => v.closed_count],
   ["全开位置", (v) => v.open_count],
   ["有效行程", (v) => v.open_count - v.closed_count],
+  ["张开目标", (v) => v.target_open_count],
   ["夹持目标", (v) => v.grip_count],
   ["零点偏移", (v) => v.offset_raw],
 ];
@@ -46,8 +47,10 @@ function Values({
         {rows.map(([label, value]) => (
           <tr key={label}>
             <th scope="row">{label}</th>
-            <td>{current ? value(current) : "—"}</td>
-            <td data-result={!!result}>{result ? value(result) : "—"}</td>
+            <td>{current ? (value(current) ?? "—") : "—"}</td>
+            <td data-result={!!result}>
+              {result ? (value(result) ?? "—") : "—"}
+            </td>
           </tr>
         ))}
       </tbody>
@@ -145,11 +148,21 @@ export function GripperCalibration() {
         <div className={styles.device}>
           ST3215
           {data?.servo_id != null && <span>舵机 ID {data.servo_id}</span>}
-          {data?.current && <span>最大开度 {data.current.open_mm} mm</span>}
+          {data?.current && (
+            <span>
+              {data.current.target_open_mm == null
+                ? "最大开度 "
+                : "机械量程 0–"}
+              {data.current.open_mm} mm
+            </span>
+          )}
+          {data?.current?.target_open_mm != null && (
+            <span>张开目标 {data.current.target_open_mm} mm</span>
+          )}
         </div>
         <p>
           {live
-            ? "自动测量开合端点，夹持目标为全闭点减 100 格。最大开度沿用配置。"
+            ? "自动测量开合端点。夹持目标为全闭点减 100 格。"
             : "演示模式未连接 DataCenter，无法操作左夹爪。"}
         </p>
         {active && (

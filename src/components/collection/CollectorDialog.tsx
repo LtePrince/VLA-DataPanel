@@ -86,7 +86,7 @@ function motionNotice(kind: DialogKind, shadow?: CollectorState["shadow"]) {
   if (kind === "return_home") {
     const release = "左爪会先卸力，双臂再按原路径回 HOME。";
     if (managed && shadow.gripper_open_on_start) {
-      const opening = "双臂到位后，左爪原位使能并低速张到最大开度";
+      const opening = "双臂到位后，左爪原位使能并低速张开至设定的指尖间距";
       return shadow.state === "on"
         ? "请松开右爪，留出左爪张开空间。暂停跟随后，" +
             release +
@@ -111,7 +111,7 @@ function motionNotice(kind: DialogKind, shadow?: CollectorState["shadow"]) {
   if (shadow?.gripper_mode !== "follow") return;
   if (kind === "shadow_on" && shadow.gripper_open_on_start)
     return (
-      "请留出左爪张开空间。左爪将原位使能并低速张到最大开度。请松开右爪，左右夹爪对位后才开始跟随。" +
+      "请留出左爪张开空间。左爪将原位使能并低速张开至设定的指尖间距。请松开右爪，左右夹爪对位后才开始跟随。" +
       spring
     );
   if (kind === "shadow_on")

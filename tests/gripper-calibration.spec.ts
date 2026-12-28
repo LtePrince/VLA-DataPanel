@@ -6,18 +6,22 @@ import type { Calibration } from "../src/lib/gripperCalibration";
 
 const job_id = "abae42f60aee4532ab65fb7067297893";
 const current = {
-  closed_count: 1921,
-  open_count: 2722,
-  grip_count: 1821,
+  closed_count: 287,
+  open_count: 1339,
+  grip_count: 187,
   offset_raw: 0,
-  open_mm: 179,
+  open_mm: 178,
+  target_open_mm: 110,
+  target_open_count: 937,
 };
 const result = {
   closed_count: 1815,
   open_count: 2614,
   grip_count: 1715,
   offset_raw: 20,
-  open_mm: 179,
+  open_mm: 178,
+  target_open_mm: 110,
+  target_open_count: 2309,
 };
 const idle: Calibration = {
   state: "idle",
@@ -99,7 +103,8 @@ test("现场确认后先闭合再张开，刷新恢复预览，只有确认保�
   await expect(button(page, "现场模式")).toBeVisible();
   const card = panel(page);
   await expect(card).toContainText("舵机 ID 1");
-  await expect(card).toContainText("最大开度 179 mm");
+  await expect(card).toContainText("机械量程 0–178 mm");
+  await expect(card).toContainText("张开目标 110 mm");
   await button(page, "开始自动标定").click();
   await button(page, "取消").click();
   expect(writes).toEqual([]);
@@ -113,10 +118,11 @@ test("现场确认后先闭合再张开，刷新恢复预览，只有确认保�
   await page.reload();
   await expect(card).toContainText("待保存");
   for (const [label, before, after] of [
-    ["全闭位置", "1921", "1815"],
-    ["全开位置", "2722", "2614"],
-    ["有效行程", "801", "799"],
-    ["夹持目标", "1821", "1715"],
+    ["全闭位置", "287", "1815"],
+    ["全开位置", "1339", "2614"],
+    ["有效行程", "1052", "799"],
+    ["张开目标", "937", "2309"],
+    ["夹持目标", "187", "1715"],
     ["零点偏移", "0", "20"],
   ]) {
     await expect(
@@ -132,10 +138,38 @@ test("现场确认后先闭合再张开，刷新恢复预览，只有确认保�
   await expect(
     card.getByRole("row", { name: /夹持目标/ }).getByRole("cell"),
   ).toHaveText(["1715", "—"]);
+  await expect(
+    card.getByRole("row", { name: /张开目标/ }).getByRole("cell"),
+  ).toHaveText(["2309", "—"]);
   expect(writes).toEqual([
     ["POST", calibrationApi + "/start", { confirmed: true }],
     ["POST", calibrationApi + "/save", { job_id }],
   ]);
+});
+
+test("旧标定接口未提供张开目标时保留原值，不推算目标", async ({ page }) => {
+  state = {
+    ...idle,
+    current: {
+      closed_count: 287,
+      open_count: 1239,
+      grip_count: 187,
+      offset_raw: 0,
+      open_mm: 179,
+    },
+  };
+  await page.goto("/settings");
+  const card = panel(page);
+  await expect(card).toContainText("最大开度 179 mm");
+  await expect(card).not.toContainText(/机械量程|110 mm/);
+  await expect(
+    card.getByRole("row", { name: /全开位置/ }).getByRole("cell"),
+  ).toHaveText(["1239", "—"]);
+  await expect(
+    card.getByRole("row", { name: /张开目标/ }).getByRole("cell"),
+  ).toHaveText(["—", "—"]);
+  await expect(button(page, "开始自动标定")).toBeEnabled();
+  expect(writes).toEqual([]);
 });
 
 test("窄屏放弃不改变原标定，保存冲突保留预览", async ({ page }) => {

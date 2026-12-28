@@ -4,6 +4,8 @@ export type CalibrationValues = {
   grip_count: number;
   offset_raw: number;
   open_mm: number;
+  target_open_mm?: number;
+  target_open_count?: number;
 };
 
 export const phases = {
@@ -44,7 +46,10 @@ function values(v: unknown): v is CalibrationValues {
     Number.isInteger(v.open_count) &&
     Number.isInteger(v.grip_count) &&
     Number.isInteger(v.offset_raw) &&
-    Number.isFinite(v.open_mm)
+    Number.isFinite(v.open_mm) &&
+    ((v.target_open_mm === undefined && v.target_open_count === undefined) ||
+      (Number.isFinite(v.target_open_mm) &&
+        Number.isInteger(v.target_open_count)))
   );
 }
 
