@@ -31,7 +31,17 @@ const mock = createServer((req, res) => {
   if (mode === "blocked") {
     res
       .writeHead(409, { "Content-Type": "application/json" })
-      .end('{"error":"busy"}');
+      .end('{"detail":"相机忙"}');
+    return;
+  }
+  if (req.url?.endsWith("/snapshot")) {
+    const camera = req.url.split("/").at(-2);
+    res.writeHead(200, {
+      "Content-Type": "application/zip",
+      "Content-Disposition": `attachment; filename="vla-${camera}-20261228-123456-123456.zip"`,
+      "Set-Cookie": "camera=private",
+    });
+    res.end(mode === "invalid" ? "not-a-zip" : Buffer.from("504b0304", "hex"));
     return;
   }
   res.writeHead(200, {
@@ -71,7 +81,7 @@ test.afterAll(async () => {
 test("三路预览只转发固定路径，保留 MJPEG 边界和二进制内容", async ({
   request,
 }) => {
-  for (const camera of ["wrist", "gemini", "depth"]) {
+  for (const camera of ["wrist", "wrist-full", "gemini", "depth"]) {
     const res = await request.get(prefix + camera, {
       headers: { Cookie: "client=private", Authorization: "Bearer ignored" },
     });
@@ -84,9 +94,48 @@ test("三路预览只转发固定路径，保留 MJPEG 边界和二进制内容"
   }
   expect(paths).toEqual([
     "GET /api/collection/cameras/wrist",
+    "GET /api/collection/cameras/wrist-full",
     "GET /api/collection/cameras/gemini",
     "GET /api/collection/cameras/depth",
   ]);
+});
+
+test("快照只代理指定镜头的同源下载，保留文件名并拒绝无效数据", async ({
+  request,
+}) => {
+  const path = prefix + "wrist/snapshot";
+  expect((await request.head(path)).status()).toBe(405);
+  expect((await request.post(path)).status()).toBe(405);
+  expect((await request.get(path + "?camera=gemini")).status()).toBe(400);
+  expect((await request.get(prefix + "wrist-full/snapshot")).status()).toBe(
+    400,
+  );
+  expect((await request.get(prefix + "invalid/snapshot")).status()).toBe(400);
+  expect(
+    (
+      await request.get(path, { headers: { Origin: "https://example.com" } })
+    ).status(),
+  ).toBe(403);
+  expect(paths).toEqual([]);
+  const reply = await request.get(path, {
+    headers: { Cookie: "client=private", Authorization: "Bearer ignored" },
+  });
+  expect(reply.status()).toBe(200);
+  expect(reply.headers()["content-type"]).toBe("application/zip");
+  expect(reply.headers()["content-disposition"]).toBe(
+    'attachment; filename="vla-wrist-20261228-123456-123456.zip"',
+  );
+  expect(reply.headers()["set-cookie"]).toBeUndefined();
+  expect(reply.headers()["cache-control"]).toContain("no-store");
+  expect(await reply.body()).toEqual(Buffer.from("504b0304", "hex"));
+  mode = "invalid";
+  expect((await request.get(path)).status()).toBe(502);
+  mode = "redirect";
+  expect((await request.get(path)).status()).toBe(502);
+  mode = "blocked";
+  const blocked = await request.get(path);
+  expect(blocked.status()).toBe(409);
+  expect(await blocked.json()).toEqual({ error: "相机忙" });
 });
 
 test("拒绝非白名单相机、带参数、跨源和非 GET 请求", async ({ request }) => {

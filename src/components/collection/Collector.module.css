@@ -366,12 +366,51 @@
   backdrop-filter: blur(7px);
 }
 .dialog[data-wide="true"] {
-  width: min(1200px, 96vw);
+  --zoom-height: min(76dvh, calc(94dvh - 2 * var(--pad) - 102px));
+  --zoom-width: calc(var(--zoom-height) * 16 / 9);
+  width: min(
+    1200px,
+    96vw,
+    max(310px, calc(var(--zoom-width) + 2 * var(--pad) + 2px))
+  );
+}
+.dialog[data-wide="true"]:has(.zoom[data-wrist="true"]) {
+  --zoom-width: var(--zoom-height);
 }
 .zoom {
-  height: min(74dvh, 740px);
-  margin-top: 12px;
+  aspect-ratio: 16/9;
+  max-height: var(--zoom-height);
+  margin: 12px auto 0;
+  border-radius: 0;
   background: #030814;
+}
+.zoom[data-wrist="true"] {
+  aspect-ratio: 1;
+}
+.snapshot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--secondary);
+}
+.snapshot [role="alert"] {
+  color: #ffc790;
+}
+.snapshot .action {
+  flex: none;
+  width: auto;
+  padding-inline: 16px;
+}
+.snapshot [aria-busy="true"] svg {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .dialog h2 {
   font-size: 18px;

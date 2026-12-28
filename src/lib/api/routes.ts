@@ -12,8 +12,10 @@ export const armApi = {
 export const collectorApi = {
   state: "/api/v1/collector/state",
   home: "/api/v1/collector/home",
-  camera: (camera: "wrist" | "gemini" | "depth") =>
+  camera: (camera: "wrist" | "wrist-full" | "gemini" | "depth") =>
     `/api/v1/collector/cameras/${camera}`,
+  snapshot: (camera: "wrist" | "gemini" | "depth") =>
+    `/api/v1/collector/cameras/${camera}/snapshot`,
   action: (action: import("@/lib/collector").CollectorAction) =>
     `/api/v1/collector/actions/${action}`,
 } as const;

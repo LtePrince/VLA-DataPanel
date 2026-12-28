@@ -93,29 +93,32 @@
 
 浏览器只访问本站。通过服务端环境变量为两个上游分别设置 HTTP(S) 源地址，包括协议、主机和端口。地址示例见 [.env.example](../../.env.example)。留空可以独立打开七个页面。
 
-| 本站路径                             | 环境变量                 | Python 服务路径                     | 内容                                   |
-| ------------------------------------ | ------------------------ | ----------------------------------- | -------------------------------------- |
-| `/api/gripper/calibration`           | `DATACENTER_BACKEND_URL` | `/api/gripper/calibration`          | GET 当前配置、任务进度与待保存结果     |
-| `/api/gripper/calibration/{action}`  | `DATACENTER_BACKEND_URL` | `/api/gripper/calibration/{action}` | POST 启动、停止、保存或放弃标定        |
-| `/api/arms/{side}/joints`            | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/joints`           | 七轴反馈、法兰位姿、控制器状态和协作锁 |
-| `/api/arms/{side}/mode`              | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/mode`             | POST 单臂人工切换并核对反馈            |
-| `/api/arms/{side}/initialize`        | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/initialize`       | POST 单臂初始化并核对完成回执          |
-| `/api/v1/collector/state`            | `DATACENTER_BACKEND_URL` | `/api/collection/state`             | 只读采集、锁、影子和预览状态           |
-| `/api/v1/collector/home`             | `DATACENTER_BACKEND_URL` | `/api/collection/home`              | GET 读角度、POST 保存                  |
-| `/api/v1/collector/actions/{action}` | `DATACENTER_BACKEND_URL` | `/api/collection/actions/{action}`  | POST 提交白名单动作                    |
-| `/api/v1/collector/cameras/{camera}` | `DATACENTER_BACKEND_URL` | `/api/collection/cameras/{camera}`  | GET 预览三路 MJPEG                     |
-| `/api/v1/manager/overview`           | `MANAGER_BACKEND_URL`    | `/api/overview`                     | 批次列表、商品计数、处理状态和存储空间 |
-| `/api/v1/manager/rec?id=…`           | `MANAGER_BACKEND_URL`    | `/api/rec?id=…`                     | 批次详情、标签、每条的判定和原因       |
+| 本站路径                                      | 环境变量                 | Python 服务路径                             | 内容                                   |
+| --------------------------------------------- | ------------------------ | ------------------------------------------- | -------------------------------------- |
+| `/api/gripper/calibration`                    | `DATACENTER_BACKEND_URL` | `/api/gripper/calibration`                  | GET 当前配置、任务进度与待保存结果     |
+| `/api/gripper/calibration/{action}`           | `DATACENTER_BACKEND_URL` | `/api/gripper/calibration/{action}`         | POST 启动、停止、保存或放弃标定        |
+| `/api/arms/{side}/joints`                     | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/joints`                   | 七轴反馈、法兰位姿、控制器状态和协作锁 |
+| `/api/arms/{side}/mode`                       | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/mode`                     | POST 单臂人工切换并核对反馈            |
+| `/api/arms/{side}/initialize`                 | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/initialize`               | POST 单臂初始化并核对完成回执          |
+| `/api/v1/collector/state`                     | `DATACENTER_BACKEND_URL` | `/api/collection/state`                     | 只读采集、锁、影子和预览状态           |
+| `/api/v1/collector/home`                      | `DATACENTER_BACKEND_URL` | `/api/collection/home`                      | GET 读角度、POST 保存                  |
+| `/api/v1/collector/actions/{action}`          | `DATACENTER_BACKEND_URL` | `/api/collection/actions/{action}`          | POST 提交白名单动作                    |
+| `/api/v1/collector/cameras/{camera}`          | `DATACENTER_BACKEND_URL` | `/api/collection/cameras/{camera}`          | GET 预览三路 MJPEG 及完整腕部视野      |
+| `/api/v1/collector/cameras/{camera}/snapshot` | `DATACENTER_BACKEND_URL` | `/api/collection/cameras/{camera}/snapshot` | GET 下载当前镜头与关节 ZIP             |
+| `/api/v1/manager/overview`                    | `MANAGER_BACKEND_URL`    | `/api/overview`                             | 批次列表、商品计数、处理状态和存储空间 |
+| `/api/v1/manager/rec?id=…`                    | `MANAGER_BACKEND_URL`    | `/api/rec?id=…`                             | 批次详情、标签、每条的判定和原因       |
 
 上表未标注方法的路由使用 GET。电机参数使用同源空请求 `POST /api/arms/{side}/parameters`，通过 `DATACENTER_BACKEND_URL` 原路径转发。必须带上同源 Origin，不能携带查询参数和请求体。浏览器等待上限为 2.5 秒，转发等待上限为 1.5 秒。同臂并发或 1 秒内重复查询时上游返回 429。
 
 关节和电机查询只允许 `left` 和 `right`。关节、状态和概览查询均不接受参数。详情只接受一个非空 `id`，从概览的 `recordings[].id` 取得。服务端重新编码该值，拒绝目录分隔符和 `..`。未开放标注、上传和清理接口。
 
-动作只允许 `preview_on`、`preview_off`、`return_home`、`shadow_on`、`shadow_off`、`start`、`stop`，携带 session、confirmed，回位附带 revision。仅在影子跟随中打开确认框并确认回位时额外发送 `resume_shadow: true`，独立回位不传。该字段仅允许出现在 `return_home` 请求中，传入时必须为布尔真值。后端复核请求与当前影子状态一致性。HOME 保存需要两组七轴角度、revision 和 confirmed。写请求要求同源 Origin 和 JSON。预览仅允许 wrist、gemini 和 depth。[流转发](../../src/lib/server/collectorStream.ts) 校验 MIME 和分隔符，客户端断开或连续 7 秒没有完整 JPEG 时释放上游。放大画面时卸载原位置的流。
+动作只允许 `preview_on`、`preview_off`、`return_home`、`shadow_on`、`shadow_off`、`start`、`stop`，携带 session、confirmed，回位附带 revision。仅在影子跟随中打开确认框并确认回位时额外发送 `resume_shadow: true`，独立回位不传。该字段仅允许出现在 `return_home` 请求中，传入时必须为布尔真值。后端复核请求与当前影子状态一致性。HOME 保存需要两组七轴角度、revision 和 confirmed。写请求要求同源 Origin 和 JSON。预览仅允许 wrist、wrist-full、gemini 和 depth。腕部放大时切换到 wrist-full，关闭时恢复 wrist。[流转发](../../src/lib/server/collectorStream.ts) 校验 MIME 和分隔符，客户端断开或连续 7 秒没有完整 JPEG 时释放上游。放大画面时卸载原位置的流。
+
+放大视图中的 [Snapshot](../../src/components/collection/Snapshot.tsx) 仅在现场画面就绪时允许下载，使用 wrist、gemini 或 depth。wrist 快照始终包含完整鱼眼画面。快照代理只允许同源、无查询参数的 GET，等待上游最多 5 秒。它校验 ZIP 类型、文件头及带有对应镜头名和时间戳的附件文件名，屏蔽上游 Cookie。浏览器以 Blob 触发下载，打包期间禁用按钮，关闭弹窗会取消未完成的下载。
 
 ## 转发约定
 
 - 只按代码内的映射访问上游。拒绝地址中的凭据、附加路径、查询和片段。浏览器不能指定目标服务地址。
 - 校验请求携带的 Origin 和跨站标记。上游请求不携带浏览器的 Cookie 或 Authorization，不跟随重定向。当前没有用户认证层，接入真实数据时应限制服务的访问范围。
-- 禁用缓存，取消请求时向上游传递取消信号。除预览流外只转发 JSON 内容及 HTTP 状态码，不把上游 Cookie 发给浏览器。保留上游返回的业务错误，例如未知批次的 404。
+- 禁用缓存，取消请求时向上游传递取消信号。除预览流和快照附件外只转发 JSON 内容及 HTTP 状态码，不把上游 Cookie 发给浏览器。保留上游返回的业务错误，例如未知批次的 404。
 - 参数错误返回 400，跨源校验失败返回 403，不支持的请求方法返回 405。配置缺失或无效返回 503，上游不可达、重定向或不返回有效 JSON 时返回 502，超时返回 504。DataCenter 查询超时 1.5 秒，管理查询超时 10 秒。

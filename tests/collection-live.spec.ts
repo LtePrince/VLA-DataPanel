@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { once } from "node:events";
-import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { createServer, type ServerResponse } from "node:http";
 import type { ArmSide } from "../src/lib/api/routes";
 import {
   type CollectorState,
@@ -22,7 +23,13 @@ const cameras = [
   "/api/collection/cameras/gemini",
   "/api/collection/cameras/depth",
 ];
-const streams = new Set<string>();
+const fullWrist = "/api/collection/cameras/wrist-full";
+const streams = new Map<ServerResponse, string>();
+const activeStreams = () => [...streams.values()].sort();
+const snapshots: string[] = [];
+const archive = Buffer.from("PK\x03\x04joints.json");
+let snapshotWait: Promise<void> | undefined;
+let snapshotError = false;
 const writes: { path: string; body: Record<string, unknown> }[] = [];
 let frame: Buffer;
 let current = preset;
@@ -149,21 +156,44 @@ function snapshot(): CollectorState {
   };
 }
 
-// 本机模拟 DataCenter 和三个持续发送画面的 MJPEG 端点。
+// 本机模拟 DataCenter，跟踪放大和关闭时仍在发送画面的 MJPEG 端点。
 const mock = createServer(async (req, res) => {
   const path = req.url ?? "";
-  if (req.method === "GET" && cameras.includes(path)) {
-    streams.add(path);
+  if (req.method === "GET" && (cameras.includes(path) || path === fullWrist)) {
+    streams.set(res, path);
     res.writeHead(200, {
       "Content-Type": "multipart/x-mixed-replace; boundary=frame",
     });
     res.write(frame);
     const timer = setInterval(() => res.write(frame), 100);
-    res.on("close", () => clearInterval(timer));
+    res.on("close", () => {
+      clearInterval(timer);
+      streams.delete(res);
+    });
     return;
   }
 
   res.setHeader("Content-Type", "application/json");
+  const snapshotCamera = cameras.find(
+    (camera) => path === camera + "/snapshot",
+  );
+  if (req.method === "GET" && snapshotCamera) {
+    snapshots.push(path);
+    await snapshotWait;
+    if (res.destroyed) return;
+    if (snapshotError) {
+      res.writeHead(503).end(JSON.stringify({ detail: "左臂关节反馈已过期" }));
+      return;
+    }
+    const name = `vla-${snapshotCamera.split("/").at(-1)}-20261228-123456-123456.zip`;
+    res
+      .writeHead(200, {
+        "Content-Type": "application/zip",
+        "Content-Disposition": `attachment; filename="${name}"`,
+      })
+      .end(archive);
+    return;
+  }
   const armPath = /^\/api\/arms\/(left|right)\/(joints|mode|initialize)$/.exec(
     path,
   );
@@ -250,6 +280,9 @@ test.beforeEach(async ({ page }) => {
   ready = true;
   polls = writes.length = 0;
   streams.clear();
+  snapshots.length = 0;
+  snapshotWait = undefined;
+  snapshotError = false;
   const jpeg = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 16;
@@ -314,7 +347,7 @@ async function openCollection(page: Page, width = 1280) {
       ),
     )
     .toEqual([16, 16, 16]);
-  expect(streams).toEqual(new Set(cameras));
+  expect(activeStreams()).toEqual([...cameras].sort());
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(width);
@@ -333,6 +366,137 @@ async function confirmAction(page: Page, action: string, confirm: string) {
   await expect.poll(() => writes.length).toBe(before + 1);
   await expect(dialog).toBeHidden();
 }
+
+test("移动端放大腕部展示完整鱼眼，快照仅下载一次，关闭后恢复裁切流", async ({
+  page,
+}) => {
+  await openCollection(page, 320);
+  await button(page, "放大腕部相机").click();
+  const dialog = page.getByRole("dialog", { name: "腕部相机" });
+  const image = dialog.getByRole("img");
+  await expect(image).toHaveAttribute(
+    "src",
+    "/api/v1/collector/cameras/wrist-full",
+  );
+  await expect(image).toHaveCSS("object-fit", "contain");
+  await expect
+    .poll(activeStreams)
+    .toEqual([fullWrist, ...cameras.slice(1)].sort());
+  await expect(page.locator("main img")).toHaveCount(3);
+  const capture = button(page, "快照");
+  await expect(capture).toBeInViewport({ ratio: 1 });
+  const bounds = (await image.boundingBox())!;
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(
+    (await capture.boundingBox())!.y,
+  );
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  const gate = Promise.withResolvers<void>();
+  snapshotWait = gate.promise;
+  const downloading = page.waitForEvent("download");
+  try {
+    await capture.evaluate((b: HTMLButtonElement) => {
+      b.click();
+      b.click();
+    });
+    await expect(capture).toBeDisabled();
+    await expect.poll(() => snapshots).toEqual([cameras[0] + "/snapshot"]);
+  } finally {
+    gate.resolve();
+  }
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe(
+    "vla-wrist-20261228-123456-123456.zip",
+  );
+  expect(await readFile(await download.path())).toEqual(archive);
+  await expect(capture).toBeEnabled();
+  await button(page, "关闭").click();
+  await expect.poll(activeStreams).toEqual([...cameras].sort());
+  expect(snapshots).toHaveLength(1);
+  expect(writes).toEqual([]);
+});
+
+test("Gemini 彩色与深度快照使用对应镜头，错误可见且不自动重试", async ({
+  page,
+}) => {
+  await openCollection(page);
+  for (const [camera, name] of [
+    ["gemini", "Gemini 彩色"],
+    ["depth", "Gemini 深度"],
+  ]) {
+    await button(page, "放大" + name).click();
+    const dialog = page.getByRole("dialog", { name });
+    await expect(dialog.getByRole("img")).toHaveAttribute(
+      "src",
+      "/api/v1/collector/cameras/" + camera,
+    );
+    await expect.poll(activeStreams).toEqual([...cameras].sort());
+    const capture = button(page, "快照");
+    if (camera === "gemini") {
+      snapshotError = true;
+      await capture.click();
+      await expect(dialog.getByRole("alert")).toContainText(
+        "左臂关节反馈已过期",
+      );
+      await expect(capture).toBeEnabled();
+      snapshotError = false;
+    }
+    const downloading = page.waitForEvent("download");
+    await capture.click();
+    expect((await downloading).suggestedFilename()).toBe(
+      `vla-${camera}-20261228-123456-123456.zip`,
+    );
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  }
+  expect(snapshots).toEqual([1, 1, 2].map((i) => cameras[i] + "/snapshot"));
+  expect(writes).toEqual([]);
+});
+
+test("关闭放大视图取消尚未返回的快照，重新打开不继承忙状态", async ({
+  page,
+}) => {
+  await openCollection(page);
+  await button(page, "放大腕部相机").click();
+  const dialog = page.getByRole("dialog");
+  const box = (await dialog.boundingBox())!;
+  const image = (await dialog.getByRole("img").boundingBox())!;
+  expect(Math.abs(image.width - image.height)).toBeLessThan(1);
+  expect(
+    Math.abs(image.x + image.width / 2 - box.x - box.width / 2),
+  ).toBeLessThan(1);
+  const gate = Promise.withResolvers<void>();
+  snapshotWait = gate.promise;
+  try {
+    await button(page, "快照").click();
+    await expect.poll(() => snapshots).toHaveLength(1);
+    const cancelled = page.waitForEvent("requestfailed", (req) =>
+      req.url().endsWith("/wrist/snapshot"),
+    );
+    await page.keyboard.press("Escape");
+    await cancelled;
+  } finally {
+    gate.resolve();
+  }
+  await button(page, "放大Gemini 彩色").click();
+  await expect(button(page, "快照")).toBeEnabled();
+  expect(snapshots).toHaveLength(1);
+});
+
+test("演示画面放大时禁用快照且不发设备请求", async ({ page }) => {
+  const requests: string[] = [];
+  page.on("request", (req) => {
+    if (new URL(req.url()).pathname.startsWith("/api/"))
+      requests.push(req.url());
+  });
+  await page.goto("http://127.0.0.1:3210/collection");
+  await button(page, "放大腕部相机").click();
+  await expect(button(page, "快照")).toBeDisabled();
+  await expect(page.getByRole("dialog")).toContainText("演示画面不支持快照");
+  expect(requests).toEqual([]);
+});
 
 test("移动端展示三路视频，保存人工 HOME 不触发运动", async ({ page }) => {
   await openCollection(page, 375);

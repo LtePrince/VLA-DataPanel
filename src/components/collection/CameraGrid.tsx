@@ -1,8 +1,9 @@
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { CameraOff, Expand } from "lucide-react";
 import { collectorApi } from "@/lib/api/routes";
 import type { CollectorState } from "@/lib/collector";
 import { Modal } from "./CollectorDialog";
+import { Snapshot } from "./Snapshot";
 import styles from "./Collector.module.css";
 
 const cameras = {
@@ -32,7 +33,7 @@ function SampleView({ camera }: { camera: Camera }) {
       className={styles.sample}
       viewBox={top ? "72 -60 496 496" : "0 0 640 360"}
       aria-hidden="true"
-      preserveAspectRatio="xMidYMid slice"
+      preserveAspectRatio="xMidYMid meet"
     >
       <defs>
         <linearGradient id={id} x2="0" y2="1">
@@ -121,8 +122,20 @@ function SampleView({ camera }: { camera: Camera }) {
   );
 }
 
-function Stream({ camera }: { camera: Camera }) {
+function Stream({ camera, full }: { camera: Camera; full: boolean }) {
   const [failed, setFailed] = useState(false);
+  const src = collectorApi.camera(
+    full && camera === "wrist" ? "wrist-full" : camera,
+  );
+  // 卸载时显式断开持续响应，避免浏览器继续接收已移出页面的 MJPEG。
+  const attach = useCallback(
+    (img: HTMLImageElement | null) => {
+      if (!img) return;
+      img.src = src;
+      return () => img.removeAttribute("src");
+    },
+    [src],
+  );
   useEffect(() => {
     if (!failed) return;
     const timer = setTimeout(() => setFailed(false), 1800);
@@ -138,11 +151,7 @@ function Stream({ camera }: { camera: Camera }) {
   // MJPEG 是连续响应，需要由浏览器直接消费，避免被 Next 图片优化器缓存。
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={collectorApi.camera(camera)}
-      alt={cameras[camera]}
-      onError={() => setFailed(true)}
-    />
+    <img ref={attach} alt={cameras[camera]} onError={() => setFailed(true)} />
   );
 }
 
@@ -173,7 +182,7 @@ export function CameraGrid({
               : "等待画面"}
       </span>
     ) : live ? (
-      <Stream camera={camera} />
+      <Stream camera={camera} full={camera === expanded} />
     ) : (
       <SampleView camera={camera} />
     );
@@ -203,7 +212,10 @@ export function CameraGrid({
           title={cameras[expanded]}
           onClose={() => setExpanded(undefined)}
         >
-          <div className={styles.zoom}>{view(expanded)}</div>
+          <div className={styles.zoom} data-wrist={expanded === "wrist"}>
+            {view(expanded)}
+          </div>
+          <Snapshot camera={expanded} live={live} ready={!!ready(expanded)} />
         </Modal>
       )}
     </section>

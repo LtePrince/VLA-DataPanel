@@ -2,9 +2,10 @@ import "server-only";
 import { MIMEType } from "node:util";
 import { backendOrigin } from "@/lib/server/query";
 
-// 只允许 DataCenter 相机工厂提供的三个固定视角。
+// 腕部缩略图与完整鱼眼图共享同一台 X3。
 const paths = new Map([
   ["wrist", "/api/collection/cameras/wrist"],
+  ["wrist-full", "/api/collection/cameras/wrist-full"],
   ["gemini", "/api/collection/cameras/gemini"],
   ["depth", "/api/collection/cameras/depth"],
 ]);
@@ -36,7 +37,7 @@ function isMjpeg(type: string) {
   }
 }
 
-export async function collectorStream(request: Request, camera: string) {
+function cameraTarget(request: Request, camera: string) {
   // Next.js 自动让 HEAD 进入 GET，探活请求不应占用视频通道。
   if (request.method !== "GET")
     return new Response(null, {
@@ -56,6 +57,70 @@ export async function collectorStream(request: Request, camera: string) {
   if (!path || url.search) return fail(400, "无效的相机或预览参数");
   const base = backendOrigin(process.env.DATACENTER_BACKEND_URL);
   if (!base) return fail(503, "采集服务地址未配置或无效");
+  return new URL(path, base);
+}
+
+export async function collectorSnapshot(request: Request, camera: string) {
+  const target = cameraTarget(request, camera);
+  if (target instanceof Response) return target;
+  if (camera === "wrist-full") return fail(400, "腕部快照请使用 wrist");
+  target.pathname += "/snapshot";
+  const timeout = AbortSignal.timeout(5000);
+  try {
+    const response = await fetch(target, {
+      headers: { Accept: "application/zip" },
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.any([request.signal, timeout]),
+    });
+    if (response.status === 503 || response.status === 409) {
+      const body = await response.json().catch(() => null);
+      return fail(
+        response.status,
+        typeof body?.detail === "string"
+          ? body.detail
+          : "画面或关节反馈暂不可用",
+      );
+    }
+    const type = response.headers.get("content-type")?.split(";")[0];
+    const disposition = response.headers.get("content-disposition") ?? "";
+    const match =
+      /^attachment; filename="(vla-(wrist|gemini|depth)-\d{8}-\d{6}-\d{6}\.zip)"$/.exec(
+        disposition,
+      );
+    if (
+      response.status !== 200 ||
+      type !== "application/zip" ||
+      !match ||
+      match[2] !== camera
+    ) {
+      await response.body?.cancel();
+      return fail(502, "采集服务未返回有效的快照包");
+    }
+    const archive = await response.arrayBuffer();
+    if (
+      archive.byteLength < 4 ||
+      new DataView(archive).getUint32(0) !== 0x504b0304
+    )
+      return fail(502, "快照包内容无效");
+    return new Response(archive, {
+      headers: {
+        ...headers,
+        "Content-Type": "application/zip",
+        "Content-Disposition": disposition,
+      },
+    });
+  } catch {
+    if (request.signal.aborted) return new Response(null, { status: 499 });
+    return timeout.aborted
+      ? fail(504, "等待快照超时")
+      : fail(502, "无法下载快照");
+  }
+}
+
+export async function collectorStream(request: Request, camera: string) {
+  const target = cameraTarget(request, camera);
+  if (target instanceof Response) return target;
 
   const upstream = new AbortController();
   const signal = AbortSignal.any([request.signal, upstream.signal]);
@@ -75,7 +140,7 @@ export async function collectorStream(request: Request, camera: string) {
   };
 
   try {
-    const response = await fetch(new URL(path, base), {
+    const response = await fetch(target, {
       headers: { Accept: "multipart/x-mixed-replace" },
       cache: "no-store",
       redirect: "error",
