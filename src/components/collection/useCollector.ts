@@ -7,6 +7,7 @@ import {
   startupModeIssue,
 } from "@/components/arm/control";
 import { armApi, collectorApi, type ArmSide } from "@/lib/api/routes";
+import type { Product } from "@/lib/products";
 import type { Mode, ModeRequest } from "@/lib/armMode";
 import {
   validInitializeReply,
@@ -70,6 +71,7 @@ const demo: CollectorState = {
 function simulate(
   state: CollectorState,
   action: CollectorAction,
+  product?: Product,
 ): CollectorState {
   if (action === "preview_on" || action === "preview_off") {
     const on = action === "preview_on";
@@ -96,6 +98,7 @@ function simulate(
       ...state,
       state: "recording",
       session: "demo",
+      product: product ?? null,
       text: "模拟采集中",
       ep: 0,
       ep_time: 0,
@@ -105,6 +108,7 @@ function simulate(
       ...state,
       state: "idle",
       session: null,
+      product: null,
       text: "采集结束",
       ep_saved: state.ep,
     };
@@ -296,8 +300,13 @@ export function useCollector() {
   async function execute(
     action: CollectorAction,
     confirmed: boolean,
-    home?: { revision: string; resumeShadow: boolean },
+    options: {
+      home?: { revision: string; resumeShadow: boolean };
+      product?: Product;
+    } = {},
   ) {
+    const { home } = options;
+    const product = action === "start" ? options.product : undefined;
     if (
       !state ||
       pending ||
@@ -311,7 +320,7 @@ export function useCollector() {
       return;
     setNotice("");
     if (!live) {
-      setState((value) => value && simulate(value, action));
+      setState((value) => value && simulate(value, action, product));
       return;
     }
     // 旧轮询不能解锁按钮。只收到 202 受理回执时，等待本次操作后的状态。
@@ -324,6 +333,7 @@ export function useCollector() {
         {
           session: state.session,
           confirmed,
+          product,
           ...(action === "return_home" && {
             revision: home?.revision,
             ...(home?.resumeShadow && { resume_shadow: true }),

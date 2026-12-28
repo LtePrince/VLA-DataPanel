@@ -184,7 +184,7 @@
   font-size: 13px;
 }
 .console {
-  padding: var(--pad);
+  padding: 15px var(--pad);
   overflow-wrap: anywhere;
 }
 .line,
@@ -216,7 +216,7 @@
   display: grid;
   grid-template-columns: 1.25fr 1fr;
   gap: 8px;
-  margin-top: 15px;
+  margin-top: 12px;
 }
 .action,
 .footer button {
@@ -248,12 +248,12 @@
   cursor: not-allowed;
 }
 .section {
-  margin-top: 17px;
-  padding-top: 17px;
+  margin-top: 11px;
+  padding-top: 11px;
   border-top: 1px solid var(--border);
 }
 .section .action {
-  margin-top: 13px;
+  margin-top: 10px;
 }
 .alignment {
   margin-left: auto;
@@ -264,7 +264,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 9px;
+  margin-top: 8px;
   gap: 8px;
   color: var(--secondary);
   font-size: 12px;
@@ -489,6 +489,11 @@
   width: 16px;
   height: 16px;
   flex: none;
+}
+@media (min-width: 1081px) and (max-height: 800px) {
+  .header {
+    min-height: 76px;
+  }
 }
 @media (max-width: 1080px) {
   .workspace {

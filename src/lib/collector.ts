@@ -1,3 +1,5 @@
+import { isProduct, type Product } from "./products";
+
 export const collectorActions = [
   "start",
   "stop",
@@ -29,6 +31,7 @@ type ArmControl = {
 
 export type CollectorState = {
   session: string | null;
+  product?: Product | null;
   sdk_auto_motion_mode?: boolean;
   state: string;
   text: string;
@@ -98,6 +101,7 @@ export function isCollectorState(value: unknown): value is CollectorState {
   const { shadow, preview, control } = value;
   return (
     nullableText(value.session) &&
+    (value.product == null || isProduct(value.product)) &&
     (value.sdk_auto_motion_mode === undefined ||
       typeof value.sdk_auto_motion_mode === "boolean") &&
     typeof value.state === "string" &&
@@ -134,6 +138,9 @@ export function isCollectorState(value: unknown): value is CollectorState {
 }
 
 export function readCollectorState(value: unknown): CollectorState | undefined {
+  // 商品标签异常不能影响正在录制的会话停止。
+  if (object(value) && value.product != null && !isProduct(value.product))
+    value = { ...value, product: null };
   if (isCollectorState(value)) return value;
   // 单项遥测异常时隐藏读数，保留其余状态检查和停止操作。
   if (

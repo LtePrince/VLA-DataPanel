@@ -64,6 +64,8 @@
 
 [CaptureWorkspace](../../src/components/collection/CaptureWorkspace.tsx) 组装控制区、[CameraGrid](../../src/components/collection/CameraGrid.tsx) 和 [CollectorDialog](../../src/components/collection/CollectorDialog.tsx)。页面可见时 [useCollector](../../src/components/collection/useCollector.ts) 每次读取完成 500 ms 后再请求，隐藏或卸载会取消请求。现场状态结构见 [lib/collector.ts](../../src/lib/collector.ts)。影子信号灯和启停按钮根据 `shadow.state` 同步更新。界面通过 `blockedReason` 预判操作可用性，后端复核会话、版本和控制权。操作请求只发一次。提交时递增操作序号，忽略先前发出的轮询结果。若后端仅返回受理回执，按钮保持禁用直至新一轮状态查询完成。演示模式不请求硬件，批次草稿和模拟控制状态分开。
 
+[ProductPicker](../../src/components/collection/ProductPicker.tsx) 从[商品清单](../../src/lib/products.ts)读取选项，用 sessionStorage 的 `vla.collection.products.v1` 记住当前标签页最近两次选择的不同商品编号，首个编号为当前选择。仅 `start` 请求可附加 `product`，例如 `{"id":"P001","name":"午餐肉"}`。代理核对清单与字段，未选择时省略。录制和保存时以现场状态返回的 `product` 为准，刷新或其他页面打开时也显示该会话的标签。旧版状态缺少该字段时仍可停止采集。
+
 回位按钮和提交前的 `reasonFor` 共用 `blockedReason`。影子为 `off` 时要求双锁空闲，`on` 时要求双锁均由当前任务持有。两种情况都要排除录制、保存、影子切换和其他回位操作。仅在 `return_home` 且影子为 `off` 时，`startupBlock` 读取双臂各自的 `home_issue`。该字段为 null 表示通过独立回位检查，缺失时沿用 `startup_issue`。状态灯、影子内回位及跟随和录制仍使用原启动条件。CaptureWorkspace 在打开确认框时记录影子状态和会话，任一变化或回位条件失效时须关闭后重新核对。影子回位由原持锁线程执行，页面把 `state=homing` 与 `shadow.state=on` 组合显示为「回位中」。回位结束后，影子从 `starting` 回到 `on` 才恢复可用。
 
 采集状态中的 `shadow.gripper_mode` 可为 `off`、`observe`、`follow` 或 `invalid`。信号灯展示配置，不能据此判断夹爪实际运动状态。影子启停确认框按 `follow` 配置提示使能、卸力与右爪回弹，不根据 `gripper_configured` 推测跟随方式。

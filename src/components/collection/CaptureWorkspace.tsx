@@ -24,6 +24,7 @@ import { CollectionPanel } from "./CollectionPanel";
 import { inHomeMargin } from "@/components/arm/control";
 import { useDraft } from "./useDraft";
 import { useCollector } from "./useCollector";
+import { ProductPicker, useProductSelection } from "./ProductPicker";
 import { CollectorDialog, type DialogKind } from "./CollectorDialog";
 import { CameraGrid } from "./CameraGrid";
 import { ControlPanel } from "./ControlPanel";
@@ -114,6 +115,7 @@ export function CaptureWorkspace() {
     saveHome,
     localHome,
   } = useCollector();
+  const { product, recent, select } = useProductSelection();
   const [dialog, setDialog] = useState<{
     kind: DialogKind;
     session: string | null;
@@ -160,7 +162,7 @@ export function CaptureWorkspace() {
       action === "preview_off"
     ) {
       // 点击「停止采集」即确认结束当前会话。
-      void execute(action, action === "stop");
+      void execute(action, action === "stop", { product });
     } else
       setDialog({
         kind: action,
@@ -348,6 +350,13 @@ export function CaptureWorkspace() {
                 </dd>
               </div>
             </dl>
+            <ProductPicker
+              product={recording ? state?.product : product}
+              recent={recent}
+              select={select}
+              recording={recording}
+              disabled={!state || recording || pending}
+            />
             <button
               className={`${styles.action} ${recording ? styles.stop : styles.primary}`}
               {...control(recordAction)}
@@ -394,7 +403,7 @@ export function CaptureWorkspace() {
               dialog.kind === "return_home" && revision
                 ? { revision, resumeShadow: dialog.shadow === "on" }
                 : undefined;
-            void execute(dialog.kind, true, home);
+            void execute(dialog.kind, true, { home });
             setDialog(undefined);
           }}
         />

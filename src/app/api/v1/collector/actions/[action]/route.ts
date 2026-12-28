@@ -3,6 +3,7 @@ import {
   needsConfirmation,
   type CollectorAction,
 } from "@/lib/collector";
+import { isProduct, products, type Product } from "@/lib/products";
 import { backendOrigin } from "@/lib/server/query";
 
 const headers = { "Cache-Control": "no-store" };
@@ -19,24 +20,43 @@ function validInput(
   confirmed: boolean;
   revision?: string;
   resume_shadow?: true;
+  product?: Product;
 } {
-  return (
-    !!input &&
-    typeof input === "object" &&
-    (action === "return_home"
-      ? ("resume_shadow" in input
-          ? input.resume_shadow === true && Object.keys(input).length === 4
-          : Object.keys(input).length === 3) &&
-        "revision" in input &&
-        typeof input.revision === "string" &&
-        !!input.revision.trim()
-      : Object.keys(input).length === 2) &&
-    "session" in input &&
-    (input.session === null ||
-      (typeof input.session === "string" && !!input.session.trim())) &&
-    "confirmed" in input &&
-    typeof input.confirmed === "boolean"
-  );
+  if (
+    !input ||
+    typeof input !== "object" ||
+    !("session" in input) ||
+    !(
+      input.session === null ||
+      (typeof input.session === "string" && input.session.trim())
+    ) ||
+    !("confirmed" in input) ||
+    typeof input.confirmed !== "boolean"
+  )
+    return false;
+  const count = Object.keys(input).length;
+  if (action === "return_home") {
+    return (
+      ("resume_shadow" in input
+        ? input.resume_shadow === true && count === 4
+        : count === 3) &&
+      "revision" in input &&
+      typeof input.revision === "string" &&
+      !!input.revision.trim()
+    );
+  }
+  if (action === "start" && "product" in input) {
+    const { product } = input;
+    return (
+      count === 3 &&
+      isProduct(product) &&
+      Object.keys(product).length === 2 &&
+      products.some(
+        ({ id, name }) => id === product.id && name === product.name,
+      )
+    );
+  }
+  return count === 2;
 }
 
 export async function POST(

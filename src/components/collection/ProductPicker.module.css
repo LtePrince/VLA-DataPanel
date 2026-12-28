@@ -1,0 +1,118 @@
+.picker {
+  position: relative;
+  margin-top: 10px;
+  min-width: 0;
+}
+.trigger,
+.menu button,
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--secondary);
+}
+.trigger {
+  width: 100%;
+  height: 40px;
+  background: #091427;
+  border: 1px solid #39516d;
+  border-radius: 9px;
+  padding-inline: 11px;
+  font-size: 13px;
+}
+.trigger > svg:first-child {
+  color: var(--accent);
+}
+.trigger span {
+  flex: 1;
+  border-left: 1px solid #2f415f;
+  padding-left: 11px;
+  text-align: left;
+  color: var(--text);
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trigger span[data-empty="true"] {
+  color: var(--secondary);
+  font-size: 13px;
+}
+.trigger:enabled:hover,
+.trigger[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: #0e1e32;
+}
+.trigger[aria-expanded="true"] > svg:last-child {
+  transform: rotate(180deg);
+}
+.trigger:disabled {
+  background: #142135;
+  border-color: var(--border);
+}
+.menu {
+  position: absolute;
+  z-index: 2;
+  inset: auto 0 calc(100% + 8px);
+  max-height: 65dvh;
+  overflow-y: auto;
+  padding: 6px;
+  background: #0e1a2f;
+  border: 1px solid #3b5676;
+  border-radius: 12px;
+  box-shadow: 0 10px 26px #010613ac;
+}
+.search {
+  margin: 4px 4px 7px;
+  font-size: 13px;
+  padding: 0 10px;
+  height: 36px;
+  border-radius: 7px;
+  background: #070f1e;
+  border: 1px solid #314760;
+}
+.search:focus-within {
+  border-color: #5f9aba;
+}
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--text);
+}
+.search input::placeholder {
+  color: #8499b3;
+}
+.menu button {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 7px;
+  color: var(--text);
+}
+.menu p,
+.menu small,
+.menu code,
+.menu .clear {
+  font-size: 12px;
+  color: var(--secondary);
+}
+.menu code {
+  margin-left: auto;
+  font-family: var(--mono);
+}
+.menu p,
+.menu .clear {
+  padding: 9px 10px;
+  text-align: center;
+  justify-content: center;
+}
+.menu button:hover,
+.menu button[data-active="true"] {
+  background: #192a44;
+}
+.menu button[aria-selected="true"] {
+  background: #16334c;
+  color: var(--accent);
+}

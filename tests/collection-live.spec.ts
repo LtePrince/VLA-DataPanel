@@ -35,6 +35,7 @@ let frame: Buffer;
 let current = preset;
 let shadowState: CollectorState["shadow"]["state"] = "off";
 let recording = false;
+let recordingProduct: CollectorState["product"];
 let homing = false;
 let offline = false;
 let occupied = false;
@@ -120,6 +121,7 @@ function snapshot(): CollectorState {
     (shadowState === "starting" && gripper.follower_grip?.phase === "opening");
   return {
     session: recording ? "session-ui" : null,
+    product: recording ? recordingProduct : null,
     sdk_auto_motion_mode: autoMode,
     state: recording ? "recording" : homing ? "homing" : "idle",
     text: recording ? "正在录制" : homing ? "正在回 HOME" : "空闲",
@@ -232,7 +234,10 @@ const mock = createServer(async (req, res) => {
       const action = path.split("/").pop();
       if (action === "shadow_on") shadowState = "on";
       if (action === "shadow_off") shadowState = "off";
-      if (action === "start") recording = true;
+      if (action === "start") {
+        recording = true;
+        recordingProduct = body.product;
+      }
       if (action === "stop") recording = false;
       res.writeHead(202).end(JSON.stringify({ accepted: true }));
       return;
@@ -276,6 +281,7 @@ test.beforeEach(async ({ page }) => {
   arms.right = readyArm();
   current = preset;
   shadowState = "off";
+  recordingProduct = undefined;
   recording = homing = offline = refuse = occupied = false;
   ready = true;
   polls = writes.length = 0;
@@ -536,6 +542,81 @@ test("上游返回繁忙后只轮询状态，不重发采集命令", async ({ pa
       body: { session: null, confirmed: false },
     },
   ]);
+});
+
+test("采集按商品名称和编号搜索，只在开始时发送标签，停止后保留选择", async ({
+  page,
+}) => {
+  shadowState = "on";
+  await openCollection(page);
+  const picker = button(page, "选择商品");
+  await picker.click();
+  for (const name of ["午餐肉", "牛肉粥", "汤米线", "面巾纸"]) {
+    await expect(page.getByRole("option", { name })).toBeVisible();
+  }
+  const search = page.getByLabel("搜索商品名称或编号");
+  await search.fill("面巾");
+  await expect(page.getByRole("option", { name: "面巾纸" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "汤米线" })).toHaveCount(0);
+  await search.fill("P003");
+  await page.getByRole("option", { name: "汤米线" }).click();
+  await expect(picker).toContainText("汤米线");
+  expect(writes).toEqual([]);
+
+  await button(page, "开始采集").click();
+  await expect(button(page, "停止采集")).toBeEnabled();
+  await expect(picker).toBeDisabled();
+  await expect(picker).toContainText("汤米线");
+  await button(page, "停止采集").click();
+  await expect(picker).toBeEnabled();
+  await expect(picker).toContainText("汤米线");
+  expect(writes).toEqual([
+    {
+      path: "/api/collection/actions/start",
+      body: {
+        session: null,
+        confirmed: false,
+        product: { id: "P003", name: "汤米线" },
+      },
+    },
+    {
+      path: "/api/collection/actions/stop",
+      body: { session: "session-ui", confirmed: true },
+    },
+  ]);
+});
+
+test("刷新后锁定现场正在录制的商品，覆盖本地预选项", async ({ page }) => {
+  shadowState = "on";
+  await openCollection(page, 375);
+  const picker = button(page, "选择商品");
+  await picker.click();
+  await page.getByRole("option", { name: "午餐肉" }).click();
+  await expect(picker).toContainText("午餐肉");
+  recordingProduct = { id: "P002", name: "牛肉粥" };
+  recording = true;
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(button(page, "停止采集")).toBeEnabled();
+  await expect(picker).toBeDisabled();
+  await expect(picker).toContainText("牛肉粥");
+  expect(writes).toEqual([]);
+});
+
+test("采集代理拒绝格式错误的商品和停止时附加的标签", async ({
+  request,
+  baseURL,
+}) => {
+  const post = (action: string, product: unknown) =>
+    request.post("/api/v1/collector/actions/" + action, {
+      headers: { Origin: baseURL! },
+      data: { session: null, confirmed: true, product },
+    });
+  const tag = { id: "P004", name: "面巾纸" };
+  for (const product of ["面巾纸", { id: "P004" }, { ...tag, extra: 1 }]) {
+    expect((await post("start", product)).status()).toBe(400);
+  }
+  expect((await post("stop", tag)).status()).toBe(400);
+  expect(writes).toEqual([]);
 });
 
 test("左臂 CAN + MOVE_J 可直接回 HOME、跟随、录制及跟随中回 HOME", async ({

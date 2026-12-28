@@ -161,6 +161,23 @@ test("从模拟采集保存到逐条质检，丢弃锁定、改判与恢复均�
   await expect(page.getByRole("link", { name: /质检 红茶/ })).toBeVisible();
 });
 
+test("键盘选商品后收起菜单，刷新可继续使用或清除选择", async ({ page }) => {
+  await page.goto("/collection");
+  const picker = page.getByRole("button", { name: "选择商品" });
+  await picker.click();
+  const search = page.getByLabel("搜索商品名称或编号");
+  await search.press("ArrowDown");
+  await search.press("Enter");
+  await expect(picker).toContainText("牛肉粥");
+  await expect(picker).toHaveAttribute("aria-expanded", "false");
+  await page.reload();
+  await expect(picker).toContainText("牛肉粥");
+  await picker.click();
+  await expect(page.getByRole("option").first()).toContainText("牛肉粥");
+  await page.getByRole("button", { name: "清除选择" }).click();
+  await expect(picker).toContainText("可选");
+});
+
 test("移动端筛选待判批次、空列表和条目", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 760 });
   await page.goto("/data");
