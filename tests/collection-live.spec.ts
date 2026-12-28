@@ -573,7 +573,8 @@ test("左臂 CAN + MOVE_J 可直接回 HOME、跟随、录制及跟随中回 HOM
   await expect(button(page, "停止采集")).toBeEnabled();
   await expect(button(page, "回 HOME")).toBeDisabled();
   await expect(button(page, "停止影子模式")).toBeDisabled();
-  await confirmAction(page, "停止采集", "确认停止");
+  await button(page, "停止采集").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(button(page, "开始采集")).toBeEnabled();
   expect(shadowState).toBe("on");
   await confirmAction(page, "回 HOME", "确认回 HOME");
@@ -1425,7 +1426,8 @@ test("丢失单臂反馈禁止启动录制和回位，保留停止录制与停�
   await expect(
     page.getByRole("img", { name: "模拟关节反馈中断" }),
   ).toBeVisible();
-  await confirmAction(page, "停止采集", "确认停止");
+  await button(page, "停止采集").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(button(page, "停止影子模式")).toBeEnabled();
   await expect(button(page, "开始采集")).toBeDisabled();
   await expect(button(page, "回 HOME")).toBeDisabled();

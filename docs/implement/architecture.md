@@ -135,7 +135,7 @@
 
 关节和电机查询只允许 `left` 和 `right`。关节、状态和概览查询均不接受参数。旧版管理服务的详情只接受一个非空 `id`，从概览的 `recordings[].id` 取得。服务端重新编码该值，拒绝目录分隔符和 `..`。旧版管理服务未开放标注、上传和清理接口。
 
-动作只允许 `preview_on`、`preview_off`、`return_home`、`shadow_on`、`shadow_off`、`start`、`stop`，携带 session、confirmed，回位附带 revision。仅在影子跟随中打开确认框并确认回位时额外发送 `resume_shadow: true`，独立回位不传。该字段仅允许出现在 `return_home` 请求中，传入时必须为布尔真值。后端复核请求与当前影子状态一致性。HOME 保存需要两组七轴角度、revision 和 confirmed。写请求要求同源 Origin 和 JSON。预览仅允许 wrist、wrist-full、gemini 和 depth。腕部放大时切换到 wrist-full，关闭时恢复 wrist。[流转发](../../src/lib/server/collectorStream.ts) 校验 MIME 和分隔符，客户端断开或连续 7 秒没有完整 JPEG 时释放上游。放大画面时卸载原位置的流。
+动作只允许 `preview_on`、`preview_off`、`return_home`、`shadow_on`、`shadow_off`、`start`、`stop`，携带 session、confirmed，回位附带 revision。点击「停止采集」直接提交当前 session 和 `confirmed: true`，后端仍核对会话编号。仅在影子跟随中打开确认框并确认回位时额外发送 `resume_shadow: true`，独立回位不传。该字段仅允许出现在 `return_home` 请求中，传入时必须为布尔真值。后端复核请求与当前影子状态一致性。HOME 保存需要两组七轴角度、revision 和 confirmed。写请求要求同源 Origin 和 JSON。预览仅允许 wrist、wrist-full、gemini 和 depth。腕部放大时切换到 wrist-full，关闭时恢复 wrist。[流转发](../../src/lib/server/collectorStream.ts) 校验 MIME 和分隔符，客户端断开或连续 7 秒没有完整 JPEG 时释放上游。放大画面时卸载原位置的流。
 
 放大视图中的 [Snapshot](../../src/components/collection/Snapshot.tsx) 仅在现场画面就绪时允许下载，使用 wrist、gemini 或 depth。wrist 快照始终包含完整鱼眼画面。快照代理只允许同源、无查询参数的 GET，等待上游最多 5 秒。它校验 ZIP 类型、文件头及带有对应镜头名和时间戳的附件文件名，屏蔽上游 Cookie。浏览器以 Blob 触发下载，打包期间禁用按钮，关闭弹窗会取消未完成的下载。
 

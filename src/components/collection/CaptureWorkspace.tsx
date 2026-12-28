@@ -155,10 +155,12 @@ export function CaptureWorkspace() {
     if (!state || pending || (action !== "edit" && reason(action))) return;
     if (
       action === "start" ||
+      action === "stop" ||
       action === "preview_on" ||
       action === "preview_off"
     ) {
-      void execute(action, false);
+      // 点击「停止采集」即确认结束当前会话。
+      void execute(action, action === "stop");
     } else
       setDialog({
         kind: action,
