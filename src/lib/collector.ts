@@ -105,9 +105,15 @@ export function isCollectorState(value: unknown): value is CollectorState {
     (value.sdk_auto_motion_mode === undefined ||
       typeof value.sdk_auto_motion_mode === "boolean") &&
     typeof value.state === "string" &&
-    ["idle", "homing", "recording", "starting", "stopping", "error"].includes(
-      value.state,
-    ) &&
+    [
+      "idle",
+      "homing",
+      "recording",
+      "starting",
+      "stopping",
+      "replaying",
+      "error",
+    ].includes(value.state) &&
     typeof value.text === "string" &&
     Number.isInteger(value.ep) &&
     Number.isInteger(value.ep_saved) &&
@@ -184,6 +190,7 @@ export function blockedReason(
   if (action === "shadow_off" && canStopShadowStartup(state)) return null;
   if (["homing", "starting", "stopping"].includes(state.state))
     return state.text || "采集台正在执行任务";
+  if (state.state === "replaying") return "请先停止左臂回放";
   if (action === "preview_on" || action === "preview_off") {
     if (!preview.enabled) return "未配置相机预览";
     if (action === "preview_on") return preview.user_on ? "预览已开启" : null;

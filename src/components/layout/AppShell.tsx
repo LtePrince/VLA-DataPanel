@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useContext, useEffect, useState, type ReactNode } from "react";
 import { Maximize, Minimize } from "lucide-react";
 import { LiveArmContext } from "@/components/arm/LiveArmContext";
+import { ReplayControls } from "@/components/data/ReplayControls";
 import { usePreference } from "@/components/settings/preferences";
 import { TooltipLayer } from "./TooltipLayer";
 import styles from "./AppShell.module.css";
@@ -118,7 +119,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
             <div className={styles.info} popover="auto" id="source-info">
               {recordings
-                ? "查看 DataCenter 设备上的采集记录。删除会永久移除设备上的原始图像和关节数据。"
+                ? "Replay 会控制真实左臂和夹爪。删除会永久移除设备上的原始图像和关节数据。"
                 : calibrating
                   ? "显示偏好保存在当前浏览器。自动标定会驱动真实左夹爪，标定参数保存到 DataCenter。"
                   : collecting
@@ -134,12 +135,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      <main className={styles.main}>
-        {current && path !== "/" && path !== "/collection" && (
-          <h1 className={styles.heading}>{current.title}</h1>
-        )}
-        {children}
-      </main>
+      <ReplayControls inData={inData}>
+        <main className={styles.main}>
+          {current && path !== "/" && path !== "/collection" && (
+            <h1 className={styles.heading}>{current.title}</h1>
+          )}
+          {children}
+        </main>
+      </ReplayControls>
     </>
   );
 }

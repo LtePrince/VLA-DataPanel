@@ -21,6 +21,7 @@ import {
 } from "@/lib/collector";
 import { CollectionPanel } from "./CollectionPanel";
 import { inHomeMargin } from "@/components/arm/control";
+import { useCollectorReplay } from "@/components/data/ReplayControls";
 import { useDraft } from "./useDraft";
 import { useCollector } from "./useCollector";
 import { ProductPicker, useProductSelection } from "./ProductPicker";
@@ -114,6 +115,7 @@ export function CaptureWorkspace() {
     saveHome,
     localHome,
   } = useCollector();
+  useCollectorReplay(state?.state === "replaying");
   const { product, recent, select } = useProductSelection();
   const [dialog, setDialog] = useState<{
     kind: DialogKind;

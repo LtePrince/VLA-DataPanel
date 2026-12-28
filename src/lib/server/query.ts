@@ -1,5 +1,5 @@
 import "server-only";
-import { armApi, calibrationApi } from "@/lib/api/routes";
+import { armApi, calibrationApi, replayApi } from "@/lib/api/routes";
 
 const queries = {
   leftJoints: { env: "DATACENTER_BACKEND_URL", path: armApi.joints("left") },
@@ -23,6 +23,7 @@ const queries = {
     path: "/api/collection/home",
   },
   gripperCalibration: { env: "DATACENTER_BACKEND_URL", path: calibrationApi },
+  replay: { env: "DATACENTER_BACKEND_URL", path: replayApi },
   managerOverview: { env: "MANAGER_BACKEND_URL", path: "/api/overview" },
   recording: { env: "MANAGER_BACKEND_URL", path: "/api/rec" },
 } as const;

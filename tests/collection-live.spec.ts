@@ -373,6 +373,38 @@ async function confirmAction(page: Page, action: string, confirm: string) {
   await expect(dialog).toBeHidden();
 }
 
+test("单独打开采集页时显示左臂回放任务，禁用冲突操作和预览切换", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/collector/state", (route) =>
+    route.fulfill({
+      json: {
+        ...snapshot(),
+        state: "replaying",
+        text: "左臂回放中",
+      },
+    }),
+  );
+  await page.route("**/api/replay", (route) =>
+    route.fulfill({
+      json: {
+        state: "running",
+        session_id: "20261226T100000Z-123456789a",
+        job_id: "b".repeat(32),
+        sent: 14,
+        total: 820,
+        error: null,
+      },
+    }),
+  );
+  await openCollection(page);
+  await expect(page.getByText("左臂回放中", { exact: true })).toBeVisible();
+  await expect(button(page, "停止回放")).toBeEnabled();
+  for (const name of ["回 HOME", "开始影子模式", "开始采集", "关闭预览"])
+    await expect(button(page, name)).toBeDisabled();
+  expect(writes).toEqual([]);
+});
+
 test("移动端放大腕部展示完整鱼眼，快照仅下载一次，关闭后恢复裁切流", async ({
   page,
 }) => {

@@ -2,6 +2,7 @@
 export type ArmSide = "left" | "right";
 export const logsApi = "/api/v1/logs";
 export const calibrationApi = "/api/gripper/calibration";
+export const replayApi = "/api/replay";
 export const armApi = {
   initialize: (side: ArmSide) => `/api/arms/${side}/initialize`,
   mode: (side: ArmSide) => `/api/arms/${side}/mode`,

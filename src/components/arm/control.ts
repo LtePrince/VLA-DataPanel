@@ -93,6 +93,7 @@ export function startupBlock(
 
 export function controlBlock(state: CollectorState | undefined, side: ArmSide) {
   if (!state) return "等待数据中心连接";
+  if (state.state === "replaying") return "请先停止左臂回放";
   if (
     state.shadow.state !== "off" ||
     state.shadow.busy ||

@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   deleteRecordings,
   getRecordings,
   type Recordings,
 } from "@/lib/recordings";
 import { downloadError } from "./recordingDisplay";
+import { ReplayingSession } from "./useReplay";
 
 export function useRecordings() {
+  const replaying = useContext(ReplayingSession);
   const [data, setData] = useState<Recordings>();
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
@@ -44,9 +46,10 @@ export function useRecordings() {
     return () => {
       clearTimeout(timer);
       request.current?.abort();
-      deletion.current?.abort();
     };
-  }, [refresh]);
+  }, [refresh, replaying]);
+
+  useEffect(() => () => deletion.current?.abort(), []);
 
   const active = data?.recordings.some(
     (row) =>

@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { recordingApi } from "../src/lib/api/routes";
+import { recordingApi, replayApi } from "../src/lib/api/routes";
 import type { RecordingInfo } from "../src/lib/recordings";
+import type { Replay } from "../src/lib/replay";
 
 const origin = "http://127.0.0.1:3219";
 const endpoint = "/api/recordings";
@@ -15,6 +16,11 @@ const images = new Map<string, Buffer>();
 const frameRequests = new Set<string>();
 
 function detail(row: RecordingInfo) {
+  if (
+    row.session_id === replay.session_id &&
+    ["starting", "running", "stopping"].includes(replay.state)
+  )
+    return { ...row, can_edit_product: false, can_delete: false };
   if (row.session_id !== second) return row;
   return {
     ...row,
@@ -49,13 +55,33 @@ function record(id: string, day: number): RecordingInfo {
 }
 
 let rows: RecordingInfo[];
+const idle: Replay = {
+  state: "idle",
+  session_id: null,
+  job_id: null,
+  sent: 0,
+  total: 0,
+  error: null,
+};
+const job = "a".repeat(32);
+let replay: Replay;
 const operations: unknown[] = [];
-let fail: "list" | "download" | "delete" | "playback" | null;
+let fail:
+  | "list"
+  | "download"
+  | "delete"
+  | "playback"
+  | "conflict"
+  | "receipt"
+  | "offline"
+  | null;
 const mock = createServer(async (req, res) => {
   const reply = (code: number, value: unknown) =>
     res
       .writeHead(code, { "Content-Type": "application/json" })
       .end(JSON.stringify(value));
+  if (req.url === replayApi && req.method === "GET")
+    return fail === "offline" ? reply(503, {}) : reply(200, replay);
   if (req.url === endpoint && req.method === "GET") {
     if (fail === "list") return reply(503, { detail: "采集磁盘不可用" });
     return reply(200, {
@@ -123,6 +149,25 @@ const mock = createServer(async (req, res) => {
     ? JSON.parse(Buffer.concat(parts).toString())
     : null;
   operations.push([req.method, req.url, body]);
+  if (req.url === replayApi + "/start" && req.method === "POST") {
+    if (fail === "conflict") return reply(409, { detail: "影子模式占用左臂" });
+    replay = {
+      ...idle,
+      state: "starting",
+      session_id: body.session_id,
+      job_id: job,
+    };
+    return reply(
+      202,
+      fail === "receipt" ? { ...replay, session_id: second } : replay,
+    );
+  }
+  if (req.url === replayApi + "/stop" && req.method === "POST") {
+    if (body.job_id !== replay.job_id)
+      return reply(409, { detail: "回放任务已变更" });
+    replay = { ...replay, state: "stopping" };
+    return reply(202, replay);
+  }
   if (action === "product" && req.method === "PUT" && row) {
     if (!row.can_edit_product)
       return reply(409, { detail: "该记录暂不可编辑" });
@@ -158,6 +203,7 @@ test.afterAll(async () => {
 });
 test.beforeEach(() => {
   fail = null;
+  replay = idle;
   frameRequests.clear();
   operations.length = 0;
   rows = [
@@ -340,7 +386,7 @@ test.describe("数据详情", () => {
     expect(top.x + top.width).toBeCloseTo(lowerRight.x + lowerRight.width, 0);
   });
 
-  test("窄屏可播放和暂停，拖到片尾三路画面同步更新，关节回放始终禁用", async ({
+  test("窄屏可播放和暂停，拖到片尾三路画面同步更新，旧记录缺少关节配置不能实机回放", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 375, height: 812 });
@@ -383,6 +429,180 @@ test.describe("数据详情", () => {
       page.getByRole("combobox", { name: "商品标签" }),
     ).toBeEnabled();
     await expect(button(page, "Replay")).toBeDisabled();
+    expect(operations).toEqual([]);
+  });
+});
+
+test.describe("左臂实机回放", () => {
+  test.beforeEach(() => {
+    rows[2].config = { target_hz: 50, units: { joints: "rad" } };
+  });
+
+  async function confirm(page: Page) {
+    await page.goto("/data/" + first);
+    await button(page, "Replay").click();
+    const dialog = page.getByRole("dialog", { name: "左臂关节回放" });
+    await expect(dialog).toContainText("50 Hz");
+    await expect(dialog).toContainText("0 夹取、1 张开");
+    await expect(dialog).toContainText("首帧");
+    const start = button(page, "确认回放");
+    await expect(start).toBeDisabled();
+    await dialog.getByRole("checkbox").check();
+    await start.click();
+  }
+
+  test("实机回放须重新确认，启动后跨页保留进度和停止入口", async ({ page }) => {
+    rows[2].can_edit_product = true;
+    await page.goto("/data/" + first);
+    await button(page, "Replay").click();
+    await page.getByRole("checkbox").check();
+    await button(page, "取消").click();
+    expect(operations).toEqual([]);
+    await confirm(page);
+    const stop = button(page, "停止回放");
+    await expect(stop).toBeEnabled();
+    await expect(button(page, "Replay")).toBeDisabled();
+    await expect(
+      page.getByRole("combobox", { name: "商品标签" }),
+    ).toBeDisabled();
+    await expect(button(page, "下载")).toBeEnabled();
+    replay = { ...replay, state: "running", sent: 250, total: 1234 };
+    await expect(
+      page.getByRole("progressbar", { name: "左臂回放进度" }),
+    ).toHaveAttribute("value", "250");
+    await page.getByRole("link", { name: "模型版本管理" }).click();
+    await expect(page).toHaveURL(origin + "/models");
+    await expect(stop).toBeInViewport();
+    await stop.click();
+    await expect(button(page, "正在停止")).toBeDisabled();
+    replay = { ...replay, state: "stopped" };
+    await expect(page.getByText("左臂 · 回放已停止")).toBeVisible();
+    await button(page, "关闭回放提示").click();
+    await expect(stop).toHaveCount(0);
+    expect(operations).toEqual([
+      ["POST", replayApi + "/start", { session_id: first, confirmed: true }],
+      ["POST", replayApi + "/stop", { job_id: job }],
+    ]);
+  });
+
+  test("记录频率或单位不符时禁止启动，视频进度独立", async ({ page }) => {
+    for (const [hz, unit] of [
+      [30, "rad"],
+      [50, "deg"],
+    ] as const) {
+      rows[2].config = { target_hz: hz, units: { joints: unit } };
+      await page.goto("/data/" + first);
+      await expect(button(page, "Replay")).toBeDisabled();
+      await expect(button(page, "播放")).toBeEnabled();
+    }
+    expect(operations).toEqual([]);
+  });
+
+  test("状态未知时禁止启动，控制冲突原样提示且不重发", async ({ page }) => {
+    fail = "offline";
+    await page.goto("/data/" + first);
+    await expect(button(page, "Replay")).toHaveAttribute(
+      "data-tooltip",
+      /正在重连/,
+    );
+    fail = "conflict";
+    await confirm(page);
+    await expect(
+      page
+        .getByRole("complementary", { name: "左臂回放控制" })
+        .getByRole("alert"),
+    ).toContainText("影子模式占用左臂");
+    await expect(button(page, "Replay")).toBeEnabled();
+    expect(operations).toHaveLength(1);
+  });
+
+  test("启动回执不匹配时仅复查，刷新后恢复停止入口，失联仍可按原任务停止", async ({
+    page,
+  }) => {
+    rows[2].can_edit_product = true;
+    fail = "receipt";
+    await confirm(page);
+    await expect(
+      page
+        .getByRole("complementary", { name: "左臂回放控制" })
+        .getByRole("alert"),
+    ).toContainText("回放指令结果未确认");
+    const stop = button(page, "停止回放");
+    await expect(stop).toBeEnabled();
+    await page.reload();
+    await expect(stop).toBeEnabled();
+    fail = "offline";
+    await expect(
+      page
+        .getByRole("complementary", { name: "左臂回放控制" })
+        .getByRole("alert"),
+    ).toContainText("正在重连");
+    await stop.click();
+    await expect(button(page, "正在停止")).toBeDisabled();
+    const select = page.getByRole("combobox", { name: "商品标签" });
+    await expect(select).toBeDisabled();
+    fail = null;
+    replay = { ...replay, state: "failed", error: "左臂反馈超时" };
+    await expect(select).toBeEnabled();
+    await expect(
+      page
+        .getByRole("complementary", { name: "左臂回放控制" })
+        .getByRole("alert"),
+    ).toContainText("左臂反馈超时");
+    expect(operations).toEqual([
+      ["POST", replayApi + "/start", { session_id: first, confirmed: true }],
+      ["POST", replayApi + "/stop", { job_id: job }],
+    ]);
+  });
+
+  test("其它记录正在回放时禁用 Replay，任务完成后恢复", async ({ page }) => {
+    replay = {
+      ...idle,
+      session_id: second,
+      job_id: job,
+      state: "running",
+      sent: 3,
+      total: 5,
+    };
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/data/" + first);
+    await expect(button(page, "停止回放")).toBeInViewport();
+    await expect(button(page, "Replay")).toBeDisabled();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(375);
+    replay = { ...replay, state: "completed", sent: 5 };
+    await expect(page.getByText("左臂 · 回放已完成")).toBeVisible();
+    await expect(button(page, "Replay")).toBeEnabled();
+    expect(operations).toEqual([]);
+  });
+
+  test("回放代理拒绝跨源、非法会话、缺少现场确认和自定义控制字段", async ({
+    request,
+  }) => {
+    const start = { session_id: first, confirmed: true };
+    const submit = (action: string, data: unknown, source = origin) =>
+      request.post(replayApi + "/" + action, {
+        data,
+        headers: { Origin: source },
+      });
+    expect((await submit("start", start, "https://example.org")).status()).toBe(
+      403,
+    );
+    for (const data of [
+      { session_id: first },
+      { ...start, confirmed: false },
+      { ...start, session_id: "bad" },
+      { ...start, hz: 30 },
+      { ...start, side: "right" },
+    ])
+      expect((await submit("start", data)).status()).toBe(400);
+    expect((await submit("stop", { job_id: "bad" })).status()).toBe(400);
+    expect(
+      (await submit("stop", { job_id: job, session_id: first })).status(),
+    ).toBe(400);
+    expect((await submit("resume", start)).status()).toBe(400);
+    expect((await request.get(replayApi + "?side=right")).status()).toBe(400);
     expect(operations).toEqual([]);
   });
 });

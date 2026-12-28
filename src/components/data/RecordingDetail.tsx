@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import {
   ArrowLeft,
   Camera,
@@ -30,6 +30,8 @@ import {
   statusLabels,
 } from "./recordingDisplay";
 import { cameraNames, RecordingPlayer } from "./RecordingPlayer";
+import { ReplayButton } from "./ReplayControls";
+import { ReplayingSession } from "./useReplay";
 import styles from "./RecordingDetail.module.css";
 
 function ProductEditor({
@@ -230,14 +232,7 @@ function Metadata({
             </div>
           </dl>
           <dl>
-            <div>
-              <dt>左臂关节回放</dt>
-              <dd>
-                <button disabled type="button" title="左臂关节回放功能尚未开放">
-                  Replay
-                </button>
-              </dd>
-            </div>
+            <ReplayButton record={record} />
           </dl>
         </section>
         <ProductEditor record={record} onSaved={onChange} />
@@ -248,6 +243,7 @@ function Metadata({
 }
 
 export function RecordingDetail({ id }: { id: string }) {
+  const replaying = useContext(ReplayingSession) === id;
   const [record, setRecord] = useState<RecordingInfo>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -283,7 +279,7 @@ export function RecordingDetail({ id }: { id: string }) {
     }
     void refresh();
     return () => controller.abort();
-  }, [id, attempt]);
+  }, [id, attempt, replaying]);
 
   useEffect(() => {
     if (!record || error) return;
