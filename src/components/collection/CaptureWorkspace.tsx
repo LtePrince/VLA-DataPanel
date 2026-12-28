@@ -5,7 +5,6 @@ import {
   ChevronDown,
   Circle,
   Home,
-  Info,
   Link2,
   LockKeyhole,
   LockKeyholeOpen,
@@ -306,13 +305,6 @@ export function CaptureWorkspace() {
               hidden={!grip}
               role="group"
               aria-label={gripLabel}
-              tabIndex={grip ? 0 : undefined}
-              data-tooltip-label={gripLabel}
-              data-tooltip={
-                grip
-                  ? "负载 / 限矩显示舵机负载和扭矩上限的原始读数。不能据此判断是否夹稳，也不能换算为指尖力。"
-                  : undefined
-              }
             >
               {grip && (
                 <>
@@ -323,8 +315,7 @@ export function CaptureWorkspace() {
                     负载{" "}
                     <b>
                       {grip.load} / {grip.torque_limit}
-                    </b>{" "}
-                    <Info size={13} aria-hidden="true" />
+                    </b>
                   </span>
                 </>
               )}
@@ -340,7 +331,7 @@ export function CaptureWorkspace() {
                 <dd>{state ? duration(state.ep_time) : "—"}</dd>
               </div>
               <div>
-                <dt>{recording ? "已采样" : "上次保存样本数"}</dt>
+                <dt>{recording ? "已采样" : "上次保存采样数"}</dt>
                 <dd>
                   {state
                     ? (recording ? state.ep : state.ep_saved).toLocaleString(

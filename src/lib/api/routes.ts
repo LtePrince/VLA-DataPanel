@@ -21,11 +21,21 @@ export const collectorApi = {
 } as const;
 
 const recordings = "/api/v1/recordings";
+const recording = (id: string) => `${recordings}/${encodeURIComponent(id)}`;
 export const recordingApi = {
   list: recordings,
-  download: (id: string) => `${recordings}/${encodeURIComponent(id)}/download`,
+  detail: recording,
+  product: (id: string) => `${recording(id)}/product`,
+  playback: (id: string) => `${recording(id)}/playback`,
+  frame: (
+    id: string,
+    camera: import("@/lib/recordings").PlaybackCamera,
+    stamp: string,
+  ) =>
+    `${recording(id)}/frames/${encodeURIComponent(camera)}/${encodeURIComponent(stamp)}`,
+  download: (id: string) => `${recording(id)}/download`,
   downloadMany: `${recordings}/download`,
-  delete: (id: string) => `${recordings}/${encodeURIComponent(id)}`,
+  delete: recording,
   deleteMany: `${recordings}/delete`,
 } as const;
 

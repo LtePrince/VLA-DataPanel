@@ -94,9 +94,13 @@
 
 现场记录和 [演示批次](../../src/components/data/BatchExplorer.tsx) 共用 [DataPagination](../../src/components/data/DataPagination.tsx)。浏览器先筛选再分页，每页最多 10 条。更改筛选时回到第一页，刷新或删除后若当前页超出范围则回到新的末页。列表接口仍返回全部会话。
 
-[useRecordings](../../src/components/data/useRecordings.ts) 读取 `{recordings, disk}`。每条记录包含 `session_id`、时间戳 `started_ns` 和 `ended_ns`、时长 `duration_s`、样本数 `samples`、占用 `size_bytes`、状态 `status`、错误 `error` 及 `downloading`、`can_download`、`can_delete`。时间和样本数允许为空，时间只作展示。状态可为 `complete`、`incomplete`、`recording`、`saving` 或 `abnormal`。磁盘容量、已用与剩余空间取自 `disk.total_bytes`、`disk.used_bytes` 和 `disk.free_bytes`。操作前后均以服务器返回的权限和最新列表为准。
+[useRecordings](../../src/components/data/useRecordings.ts) 读取 `{recordings, disk}`。每条记录包含 `session_id`、时间戳 `started_ns` 和 `ended_ns`、时长 `duration_s`、采样数 `samples`、占用 `size_bytes`、状态 `status`、错误 `error` 及 `downloading`、`can_download`、`can_delete`。时间和采样数允许为空，时间只作展示。状态可为 `complete`、`incomplete`、`recording`、`saving` 或 `abnormal`。磁盘容量、已用与剩余空间取自 `disk.total_bytes`、`disk.used_bytes` 和 `disk.free_bytes`。操作前后均以服务器返回的权限和最新列表为准。
 
-代理只允许 DataCenter 生成的会话编号，格式如 `20261228T101203Z-1a2b3c4d5e`。所有路由拒绝查询参数和跨源请求，POST 和 DELETE 必须带同源 Origin，请求体最多 1 MiB。批量操作拒绝空列表、重复编号和其他字段。列表及删除请求等待上游最多 60 秒。
+[RecordingDetail](../../src/components/data/RecordingDetail.tsx) 根据路径中的会话编号查询详情。录制、保存、下载期间每 3 秒重新读取。列表和详情中的 `product` 缺失时兼容旧记录，仅 `can_edit_product` 为真时开放编辑。保存请求使用 `{"product":{"id":"P001","name":"午餐肉"}}` 或 `{"product":null}`，代理核对商品清单、返回的会话编号与标签。关节数据 Replay 按钮禁用，无控制接口调用。
+
+[RecordingPlayer](../../src/components/data/RecordingPlayer.tsx) 加载归档的 `duration_ms` 与 `frames`。以 `at_ms` 二分定位三路图像，保留文件名中的纳秒字符串。播放中最多预载后续 5 组画面，同一镜头重复时间戳复用图像。当前组的三路加载完成后一起切换，暂停、拖动或隐藏页面时停止播放。单帧只转发 JPEG，深度图由 DataCenter 转为伪彩预览。
+
+代理只允许 DataCenter 生成的会话编号，格式如 `20261228T101203Z-1a2b3c4d5e`。所有路由拒绝查询参数和跨源请求，POST、PUT 和 DELETE 必须带同源 Origin，请求体最多 1 MiB。批量操作拒绝空列表、重复编号和其他字段。列表及删除请求等待上游最多 60 秒。
 
 - 单条下载使用原生链接。批量下载用原生 POST 表单，多个同名的 `session_ids` 字段由代理转换成 `{"session_ids":[…]}`。上游返回 ZIP 时校验内容类型和附件名，单条为 `<会话编号>.zip`，多条为 `recordings-<数量>.zip`。代理将响应体直接转发给浏览器，禁用缓存和代理缓冲，下载不设固定总时限。取消下载时向上游传递断开信号。页面通过同源隐藏框读取下载失败的 JSON。
 - 单条删除用 DELETE 提交 `{"confirmed":true}`，批量删除用 POST 提交 `{"session_ids":[…],"confirmed":true}`。代理与浏览器都核对 `deleted` 数组是否与所选编号一致。删除请求只发一次。上游业务错误保留状态码，将 `detail` 转为 `error` 展示。
@@ -115,25 +119,28 @@
 
 浏览器只访问本站。通过服务端环境变量为两个上游分别设置 HTTP(S) 源地址，包括协议、主机和端口。地址示例见 [.env.example](../../.env.example)。留空可以独立打开七个页面。
 
-| 本站路径                                      | 环境变量                 | Python 服务路径                             | 内容                                   |
-| --------------------------------------------- | ------------------------ | ------------------------------------------- | -------------------------------------- |
-| `/api/gripper/calibration`                    | `DATACENTER_BACKEND_URL` | `/api/gripper/calibration`                  | GET 当前配置、进度及位置或速度结果     |
-| `/api/gripper/calibration/{action}`           | `DATACENTER_BACKEND_URL` | `/api/gripper/calibration/{action}`         | POST 启动标定或测速、停止、保存或放弃  |
-| `/api/arms/{side}/joints`                     | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/joints`                   | 七轴反馈、法兰位姿、控制器状态和协作锁 |
-| `/api/arms/{side}/mode`                       | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/mode`                     | POST 单臂人工切换并核对反馈            |
-| `/api/arms/{side}/initialize`                 | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/initialize`               | POST 单臂初始化并核对完成回执          |
-| `/api/v1/collector/state`                     | `DATACENTER_BACKEND_URL` | `/api/collection/state`                     | 只读采集、锁、影子和预览状态           |
-| `/api/v1/collector/home`                      | `DATACENTER_BACKEND_URL` | `/api/collection/home`                      | GET 读角度、POST 保存                  |
-| `/api/v1/collector/actions/{action}`          | `DATACENTER_BACKEND_URL` | `/api/collection/actions/{action}`          | POST 提交白名单动作                    |
-| `/api/v1/collector/cameras/{camera}`          | `DATACENTER_BACKEND_URL` | `/api/collection/cameras/{camera}`          | GET 预览三路 MJPEG 及完整腕部视野      |
-| `/api/v1/collector/cameras/{camera}/snapshot` | `DATACENTER_BACKEND_URL` | `/api/collection/cameras/{camera}/snapshot` | GET 下载当前镜头与关节 ZIP             |
-| `/api/v1/recordings`                          | `DATACENTER_BACKEND_URL` | `/api/recordings`                           | GET 采集记录和磁盘空间                 |
-| `/api/v1/recordings/{id}/download`            | `DATACENTER_BACKEND_URL` | `/api/recordings/{id}/download`             | GET 下载单条采集记录 ZIP               |
-| `/api/v1/recordings/download`                 | `DATACENTER_BACKEND_URL` | `/api/recordings/download`                  | POST 批量下载 ZIP                      |
-| `/api/v1/recordings/{id}`                     | `DATACENTER_BACKEND_URL` | `/api/recordings/{id}`                      | DELETE 确认删除单条记录                |
-| `/api/v1/recordings/delete`                   | `DATACENTER_BACKEND_URL` | `/api/recordings/delete`                    | POST 确认批量删除记录                  |
-| `/api/v1/manager/overview`                    | `MANAGER_BACKEND_URL`    | `/api/overview`                             | 批次列表、商品计数、处理状态和存储空间 |
-| `/api/v1/manager/rec?id=…`                    | `MANAGER_BACKEND_URL`    | `/api/rec?id=…`                             | 批次详情、标签、每条的判定和原因       |
+| 本站路径                                          | 环境变量                 | Python 服务路径                                | 内容                                   |
+| ------------------------------------------------- | ------------------------ | ---------------------------------------------- | -------------------------------------- |
+| `/api/gripper/calibration`                        | `DATACENTER_BACKEND_URL` | `/api/gripper/calibration`                     | GET 当前配置、进度及位置或速度结果     |
+| `/api/gripper/calibration/{action}`               | `DATACENTER_BACKEND_URL` | `/api/gripper/calibration/{action}`            | POST 启动标定或测速、停止、保存或放弃  |
+| `/api/arms/{side}/joints`                         | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/joints`                      | 七轴反馈、法兰位姿、控制器状态和协作锁 |
+| `/api/arms/{side}/mode`                           | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/mode`                        | POST 单臂人工切换并核对反馈            |
+| `/api/arms/{side}/initialize`                     | `DATACENTER_BACKEND_URL` | `/api/arms/{side}/initialize`                  | POST 单臂初始化并核对完成回执          |
+| `/api/v1/collector/state`                         | `DATACENTER_BACKEND_URL` | `/api/collection/state`                        | 只读采集、锁、影子和预览状态           |
+| `/api/v1/collector/home`                          | `DATACENTER_BACKEND_URL` | `/api/collection/home`                         | GET 读角度、POST 保存                  |
+| `/api/v1/collector/actions/{action}`              | `DATACENTER_BACKEND_URL` | `/api/collection/actions/{action}`             | POST 提交白名单动作                    |
+| `/api/v1/collector/cameras/{camera}`              | `DATACENTER_BACKEND_URL` | `/api/collection/cameras/{camera}`             | GET 预览三路 MJPEG 及完整腕部视野      |
+| `/api/v1/collector/cameras/{camera}/snapshot`     | `DATACENTER_BACKEND_URL` | `/api/collection/cameras/{camera}/snapshot`    | GET 下载当前镜头与关节 ZIP             |
+| `/api/v1/recordings`                              | `DATACENTER_BACKEND_URL` | `/api/recordings`                              | GET 采集记录和磁盘空间                 |
+| `/api/v1/recordings/{id}/download`                | `DATACENTER_BACKEND_URL` | `/api/recordings/{id}/download`                | GET 下载单条采集记录 ZIP               |
+| `/api/v1/recordings/download`                     | `DATACENTER_BACKEND_URL` | `/api/recordings/download`                     | POST 批量下载 ZIP                      |
+| `/api/v1/recordings/{id}`                         | `DATACENTER_BACKEND_URL` | `/api/recordings/{id}`                         | GET 详情，DELETE 确认删除单条记录      |
+| `/api/v1/recordings/{id}/product`                 | `DATACENTER_BACKEND_URL` | `/api/recordings/{id}/product`                 | PUT 保存或清除商品标签                 |
+| `/api/v1/recordings/{id}/playback`                | `DATACENTER_BACKEND_URL` | `/api/recordings/{id}/playback`                | GET 录像时间轴                         |
+| `/api/v1/recordings/{id}/frames/{camera}/{stamp}` | `DATACENTER_BACKEND_URL` | `/api/recordings/{id}/frames/{camera}/{stamp}` | GET 归档画面 JPEG                      |
+| `/api/v1/recordings/delete`                       | `DATACENTER_BACKEND_URL` | `/api/recordings/delete`                       | POST 确认批量删除记录                  |
+| `/api/v1/manager/overview`                        | `MANAGER_BACKEND_URL`    | `/api/overview`                                | 批次列表、商品计数、处理状态和存储空间 |
+| `/api/v1/manager/rec?id=…`                        | `MANAGER_BACKEND_URL`    | `/api/rec?id=…`                                | 批次详情、标签、每条的判定和原因       |
 
 上表未标注方法的路由使用 GET。电机参数使用同源空请求 `POST /api/arms/{side}/parameters`，通过 `DATACENTER_BACKEND_URL` 原路径转发。必须带上同源 Origin，不能携带查询参数和请求体。浏览器等待上限为 2.5 秒，转发等待上限为 1.5 秒。同臂并发或 1 秒内重复查询时上游返回 429。
 

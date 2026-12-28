@@ -1,4 +1,5 @@
-import { Download, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { Download, FileText, Tag, Trash2 } from "lucide-react";
 import { recordingApi } from "@/lib/api/routes";
 import {
   bytes,
@@ -29,7 +30,7 @@ export function RecordingTable({
           <th aria-sort="descending">起始时间 ↓</th>
           <th>记录编号</th>
           <th>时长</th>
-          <th>样本数</th>
+          <th>采样数</th>
           <th>大小</th>
           <th>状态</th>
           <th>操作</th>
@@ -52,9 +53,17 @@ export function RecordingTable({
                 />
               </td>
               <td>{row.start}</td>
-              <td>{id}</td>
+              <td>
+                {id}
+                {row.product && (
+                  <span className={styles.product}>
+                    <Tag size={12} />
+                    {row.product.name}
+                  </span>
+                )}
+              </td>
               <td data-label="时长">{duration(row.duration_s)}</td>
-              <td data-label="样本数">{row.samples ?? "—"}</td>
+              <td data-label="采样数">{row.samples ?? "—"}</td>
               <td data-label="大小">{bytes(row.size_bytes)}</td>
               <td className={styles.state}>
                 <span data-status={row.status}>{statusLabels[row.status]}</span>
@@ -63,6 +72,14 @@ export function RecordingTable({
               </td>
               <td>
                 <div className={styles.rowActions}>
+                  <Link
+                    href={`/data/${id}`}
+                    prefetch={false}
+                    aria-label={`详情 ${id}`}
+                  >
+                    <FileText size={15} />
+                    详情
+                  </Link>
                   <a
                     href={row.download ? recordingApi.download(id) : undefined}
                     role="link"

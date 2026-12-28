@@ -77,7 +77,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const connected = useContext(LiveArmContext);
   const live = connected && path === "/";
   const collecting = connected && path === "/collection";
-  const recordings = connected && path === "/data";
+  const inData = path === "/data" || path.startsWith("/data/");
+  const recordings = connected && inData;
   const calibrating = connected && path === "/settings";
   const logs = connected && path === "/logs";
   const current = pages.find((page) => page.url === path);
@@ -99,7 +100,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Link
                 key={url}
                 href={url}
-                aria-current={path === url ? "page" : undefined}
+                aria-current={
+                  (inData ? "/data" : path) === url ? "page" : undefined
+                }
               >
                 <span>{title}</span>
               </Link>

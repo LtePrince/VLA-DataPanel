@@ -909,7 +909,7 @@ test("左爪读数缺失或异常时保留其他状态校验", () => {
   }
 });
 
-test("左爪开度、负载和限矩在窄屏单行显示，悬停查看阶段", async ({ page }) => {
+test("左爪开度、负载和限矩在窄屏单行显示，不弹出悬浮提示", async ({ page }) => {
   shadowState = "starting";
   gripper = {
     gripper_mode: "follow",
@@ -951,7 +951,10 @@ test("左爪开度、负载和限矩在窄屏单行显示，悬停查看阶段",
       (el) => el.scrollWidth <= el.clientWidth && el.clientHeight < 30,
     ),
   ).toBe(true);
-  await hoverTip(row, /维持目标.*原始读数.*不能据此判断是否夹稳.*指尖力/s);
+  await row.hover();
+  await expect(row).not.toHaveAttribute("data-tooltip");
+  await expect(row.locator("svg")).toHaveCount(0);
+  await expect(page.getByText("上次保存采样数")).toBeVisible();
   await expect(page.getByRole("main")).not.toContainText("已夹紧");
   gripper.follower_grip = null;
   await expect(row).toBeHidden();

@@ -9,6 +9,10 @@ const endpoint = "/api/recordings";
 const first = "20261226T100000Z-123456789a";
 const second = "20261227T100000Z-0000000002";
 const active = "20261228T100000Z-0000000003";
+const firstFrame = "1798279200000000007";
+const lastFrame = "1798279224000000009";
+const images = new Map<string, Buffer>();
+const frameRequests = new Set<string>();
 
 function record(id: string, day: number): RecordingInfo {
   const started_ns = Date.UTC(2026, 11, day, 10) * 1e6;
@@ -29,7 +33,7 @@ function record(id: string, day: number): RecordingInfo {
 
 let rows: RecordingInfo[];
 const operations: unknown[] = [];
-let fail: "list" | "download" | "delete" | null;
+let fail: "list" | "download" | "delete" | "playback" | null;
 const mock = createServer(async (req, res) => {
   const reply = (code: number, value: unknown) =>
     res
@@ -46,13 +50,52 @@ const mock = createServer(async (req, res) => {
       },
     });
   }
+  const [, , , id, action, camera, stamp] = req.url?.split("/") ?? [];
+  const row = rows.find((item) => item.session_id === id);
+  if (req.method === "GET" && row) {
+    if (!action) return reply(200, row);
+    if (action === "playback") {
+      if (fail === "playback") return reply(409, { detail: "录像索引缺失" });
+      return reply(200, {
+        session_id: id,
+        duration_ms: 25000,
+        frames: [
+          {
+            at_ms: 0,
+            wrist: firstFrame,
+            gemini: firstFrame,
+            depth: firstFrame,
+          },
+          {
+            at_ms: 24000,
+            wrist: lastFrame,
+            gemini: lastFrame,
+            depth: lastFrame,
+          },
+        ],
+      });
+    }
+    if (action === "frames") {
+      frameRequests.add(`${camera}/${stamp}`);
+      const frame = images.get(stamp);
+      if (!frame) return reply(404, { detail: "画面不存在" });
+      res.writeHead(200, { "Content-Type": "image/jpeg" }).end(frame);
+      return;
+    }
+  }
   const parts = [];
   for await (const part of req) parts.push(part);
   const body = parts.length
     ? JSON.parse(Buffer.concat(parts).toString())
     : null;
   operations.push([req.method, req.url, body]);
-  const ids: string[] = body?.session_ids ?? [req.url?.split("/")[3]];
+  if (action === "product" && req.method === "PUT" && row) {
+    if (!row.can_edit_product)
+      return reply(409, { detail: "该记录暂不可编辑" });
+    row.product = body.product;
+    return reply(200, row);
+  }
+  const ids: string[] = body?.session_ids ?? [id];
   if (req.url?.endsWith("/download")) {
     if (fail === "download") return reply(409, { detail: "记录正在保存" });
     const name = ids.length === 1 ? ids[0] : "recordings-" + ids.length;
@@ -64,6 +107,8 @@ const mock = createServer(async (req, res) => {
     res.end("fixture");
     return;
   }
+  if (req.method !== "DELETE" && req.url !== endpoint + "/delete")
+    return reply(404, { detail: "未知请求" });
   if (fail === "delete") return reply(409, { detail: "所选采集记录正在下载" });
   rows = rows.filter((row) => !ids.includes(row.session_id));
   reply(200, { deleted: ids });
@@ -79,6 +124,7 @@ test.afterAll(async () => {
 });
 test.beforeEach(() => {
   fail = null;
+  frameRequests.clear();
   operations.length = 0;
   rows = [
     {
@@ -94,6 +140,141 @@ test.beforeEach(() => {
 
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
+
+test.describe("数据详情", () => {
+  test.beforeEach(async ({ page }) => {
+    rows[2].can_edit_product = true;
+    // 两个尺寸不同的 JPEG 可验证跳转后实际解码的画面，时间戳必须精确到个位。
+    const frames = await page.evaluate(() =>
+      [16, 32].map((width) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = 9;
+        return canvas.toDataURL("image/jpeg").split(",")[1];
+      }),
+    );
+    images.set(firstFrame, Buffer.from(frames[0], "base64"));
+    images.set(lastFrame, Buffer.from(frames[1], "base64"));
+  });
+
+  test("旧记录可从列表打开，保存和清除商品标签后刷新仍然生效", async ({
+    page,
+  }) => {
+    await page.goto("/data");
+    await expect(
+      page.getByRole("columnheader", { name: "采样数" }),
+    ).toBeVisible();
+    await page.getByRole("link", { name: "详情 " + first }).click();
+    await expect(page).toHaveURL(origin + "/data/" + first);
+    await expect(page.getByRole("heading", { name: "数据详情" })).toBeVisible();
+    const select = page.getByLabel("商品标签");
+    await expect(select).toHaveValue("");
+    const path = endpoint + "/" + first + "/product";
+    const tag = { id: "P003", name: "汤米线" };
+    for (const product of [tag, null]) {
+      await select.selectOption(product?.id ?? "");
+      const saved = page.waitForResponse(
+        (response) =>
+          response.request().method() === "PUT" &&
+          response.url().endsWith("/product"),
+      );
+      await button(page, "保存标签").click();
+      expect((await saved).status()).toBe(200);
+      await page.reload();
+      await expect(select).toHaveValue(product?.id ?? "");
+    }
+    expect(operations).toEqual([
+      ["PUT", path, { product: tag }],
+      ["PUT", path, { product: null }],
+    ]);
+    await page.getByRole("link", { name: "返回列表" }).click();
+    await expect(page).toHaveURL(origin + "/data");
+  });
+
+  test("窄屏可播放和暂停，拖到片尾三路画面同步更新，关节回放始终禁用", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/data/" + first);
+    const replay = button(page, "关节数据 Replay");
+    const progress = page.getByRole("slider", { name: "回放进度" });
+    const checkImages = async (width: number) => {
+      for (const name of ["腕部相机", "Gemini 彩色", "Gemini 深度"]) {
+        const image = page.getByAltText(name, { exact: true });
+        await expect(image).toBeVisible();
+        await expect(image).toHaveJSProperty("naturalWidth", width);
+      }
+    };
+    await expect(replay).toBeDisabled();
+    await checkImages(16);
+    await button(page, "播放").click();
+    await expect
+      .poll(async () => Number(await progress.inputValue()))
+      .toBeGreaterThan(0);
+    await button(page, "暂停").click();
+    await expect(button(page, "播放")).toBeEnabled();
+    await progress.press("End");
+    await checkImages(32);
+    for (const camera of ["wrist", "gemini", "depth"]) {
+      expect(frameRequests.has(`${camera}/${firstFrame}`)).toBe(true);
+      expect(frameRequests.has(`${camera}/${lastFrame}`)).toBe(true);
+    }
+    await expect(replay).toBeDisabled();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(375);
+    expect(operations).toEqual([]);
+  });
+
+  test("缺少录像时保留记录信息，显示上游原因", async ({ page }) => {
+    fail = "playback";
+    await page.goto("/data/" + first);
+    await expect(page.getByText(/录像索引缺失/)).toBeVisible();
+    await expect(page.getByLabel("商品标签")).toBeEnabled();
+    await expect(button(page, "关节数据 Replay")).toBeDisabled();
+    expect(operations).toEqual([]);
+  });
+});
+
+test("代理拦截跨源写入、未知商品和非法帧地址", async ({ request }) => {
+  const base = recordingApi.list + "/" + first;
+  const url = base + "/product";
+  const product = { id: "P002", name: "牛肉粥" };
+  expect(
+    (
+      await request.put(url, {
+        headers: { Origin: "https://example.org" },
+        data: { product },
+      })
+    ).status(),
+  ).toBe(403);
+  for (const data of [
+    {},
+    { product: { id: "P002", name: "午餐肉" } },
+    { product: { id: "P005", name: "未知商品" } },
+    { product: { ...product, extra: true } },
+    { product, session_id: second },
+  ]) {
+    const result = await request.put(url, {
+      headers: { Origin: origin },
+      data,
+    });
+    expect(result.status()).toBeGreaterThanOrEqual(400);
+    expect(result.status()).toBeLessThan(500);
+  }
+  for (const path of [
+    recordingApi.list + "/bad-id/playback",
+    base + "/frames/other/" + firstFrame,
+    base + "/frames/wrist/" + firstFrame + "0",
+    base + "/frames/wrist/manifest.json",
+  ]) {
+    const result = await request.get(path);
+    expect(result.status()).toBeGreaterThanOrEqual(400);
+    expect(result.status()).toBeLessThan(500);
+  }
+  expect(frameRequests.size).toBe(0);
+  expect(operations).toEqual([]);
+});
 
 test("现场数据按日期与状态筛选，保存中的记录不可操作，读取失败不加载演示批次", async ({
   page,
