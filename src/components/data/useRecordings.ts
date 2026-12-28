@@ -4,6 +4,7 @@ import {
   getRecordings,
   type Recordings,
 } from "@/lib/recordings";
+import { downloadError } from "./recordingDisplay";
 
 export function useRecordings() {
   const [data, setData] = useState<Recordings>();
@@ -68,17 +69,8 @@ export function useRecordings() {
   }
 
   function downloadResponse(frame: HTMLIFrameElement) {
-    const doc = frame.contentDocument;
-    if (doc?.URL === "about:blank") return;
-    let message = "下载失败，请刷新后重试";
-    try {
-      const response = JSON.parse(
-        doc?.querySelector("pre")?.textContent ?? doc?.body?.textContent ?? "",
-      );
-      if (typeof response.error === "string") message = response.error;
-    } catch {
-      // 网关或浏览器也可能返回非 JSON 错误页。
-    }
+    const message = downloadError(frame);
+    if (!message) return;
     setNotice("");
     setActionError(message);
     void refresh();

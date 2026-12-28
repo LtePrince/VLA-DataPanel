@@ -1,35 +1,106 @@
 .card {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: var(--gap);
+  grid-template-columns: 50% minmax(0, 1fr);
+  gap: var(--gap) var(--pad);
   margin-top: var(--gap);
   padding: var(--pad);
   overflow-wrap: anywhere;
 }
 .info {
-  display: grid;
-  gap: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.info:only-child {
+  grid-column: 1 / -1;
 }
 .card header,
 .device {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 14px;
+  gap: 6px 12px;
 }
 .phase {
-  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--good);
   font-size: 13px;
 }
+.phase::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.phase[data-active="true"] {
+  color: var(--accent);
+}
 .device {
-  font: 13px/1.6 var(--mono);
-  color: #c8d5eb;
-  column-gap: clamp(6px, 2vw, 14px);
+  margin-left: auto;
+  font: 12px/1.5 var(--mono);
+  color: var(--secondary);
 }
 .device span {
-  padding-left: clamp(6px, 2vw, 14px);
+  padding-left: 12px;
   border-left: 1px solid var(--border);
+}
+.metrics {
+  display: flex;
+  padding-top: 4px;
+}
+.metrics > div {
+  flex: 1;
+}
+.metrics > div + div {
+  border-left: 1px solid var(--border);
+  padding-left: clamp(14px, 2vw, 36px);
+}
+.metrics dt,
+.range {
+  color: var(--secondary);
+  font-size: 13px;
+}
+.metrics dd {
+  margin-top: 3px;
+  font: 500 24px/1.25 var(--mono);
+}
+.metrics small {
+  font-size: 14px;
+  font-weight: 400;
+}
+.target {
+  color: var(--accent);
+}
+.range,
+.hint {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.ruler {
+  flex: 1;
+  height: 14px;
+  background:
+    linear-gradient(90deg, #627895 1px, transparent 1px) left bottom / 10% 100%
+      repeat-x,
+    linear-gradient(90deg, #425672 1px, transparent 1px) left bottom / 2% 50%
+      repeat-x,
+    linear-gradient(#425672, #425672) bottom / 100% 2px no-repeat;
+  box-shadow: inset -1px 0 #627895;
+}
+.ruler span {
+  display: block;
+  max-width: 100%;
+  height: 100%;
+  background: linear-gradient(transparent, #78dfff24);
+  border-bottom: 2px solid var(--accent);
+  border-right: 2px solid var(--accent);
+}
+.hint {
+  gap: 7px;
 }
 .info p {
   color: var(--secondary);
@@ -42,15 +113,30 @@
   color: #ffc790;
 }
 .info .actions {
-  margin-top: 4px;
+  margin-top: auto;
   justify-content: flex-start;
   flex-wrap: wrap;
+  gap: 10px;
+}
+.actions .stop {
+  color: #ffb0ac;
+  border-color: #ff90805c;
+  background: #65212f80;
+}
+.actions .stop:enabled:hover {
+  color: #ffd1ce;
+  border-color: #ff9080ad;
+  background: #793042;
+}
+.info .actions button {
+  min-width: 128px;
 }
 .values {
   width: 100%;
   table-layout: fixed;
-  border-collapse: collapse;
+  border-spacing: 0;
   text-align: right;
+  align-self: start;
 }
 .values th {
   font-size: 13px;
@@ -59,20 +145,35 @@
 }
 .values th:first-child {
   text-align: left;
+  width: 40%;
 }
 .values thead th {
-  color: var(--secondary);
-  padding-bottom: 8px;
+  background: #18263d;
+  color: #b6c6de;
+  padding-block: 8px;
 }
-.values tbody tr {
-  border-top: 1px solid var(--border);
+.values thead th:first-child {
+  border-radius: 8px 0 0 8px;
+}
+.values thead th:last-child {
+  border-radius: 0 8px 8px 0;
+}
+.values :is(th, td) {
+  padding-inline: 16px;
+}
+.values tbody tr + tr > * {
+  border-top: 1px solid #91b8f21c;
 }
 .values td {
-  padding: 5px 0;
+  padding-block: 6px;
   font: 14px/1.5 var(--mono);
 }
-.values td[data-result="true"] {
+.values td:last-child {
+  color: var(--secondary);
+}
+.values td[data-changed="true"] {
   color: var(--accent);
+  font-weight: 500;
 }
 .report {
   grid-column: 1 / -1;
@@ -89,6 +190,15 @@
   color: var(--accent);
   font: 500 14px/1.5 var(--mono);
 }
+@media (min-width: 861px) {
+  .card header {
+    min-height: 36px;
+  }
+  .info:not(:only-child) {
+    border-right: 1px solid var(--border);
+    padding-right: var(--pad);
+  }
+}
 @media (max-width: 860px) {
   .card {
     grid-template-columns: minmax(0, 1fr);
@@ -100,6 +210,7 @@
     order: 1;
   }
   .info .actions button {
+    min-width: 0;
     padding-inline: 12px;
   }
   .report {
@@ -107,6 +218,27 @@
   }
 }
 @media (max-width: 520px) {
+  .device {
+    width: 100%;
+  }
+  .metrics > div + div {
+    padding-left: 10px;
+  }
+  .metrics dt,
+  .range,
+  .info p,
+  .values th {
+    font-size: 12px;
+  }
+  .metrics dd {
+    font-size: 20px;
+  }
+  .values :is(th, td) {
+    padding-inline: 7px;
+  }
+  .info .actions button {
+    flex: 1 0 auto;
+  }
   .report {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

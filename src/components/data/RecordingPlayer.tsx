@@ -9,6 +9,7 @@ import {
   SkipBack,
   SkipForward,
 } from "lucide-react";
+import preview from "@/components/collection/Collector.module.css";
 import { recordingApi } from "@/lib/api/routes";
 import {
   playbackCameras,
@@ -108,7 +109,7 @@ function Player({ playback }: { playback: Playback }) {
         if (event.key === "Escape") setExpanded(undefined);
       }}
     >
-      <div className={styles.cameras} data-expanded={!!expanded}>
+      <div className={expanded ? styles.expanded : preview.cameras}>
         {playbackCameras.map((camera) => {
           const name = cameraNames[camera];
           const full = expanded === camera;
@@ -117,12 +118,12 @@ function Player({ playback }: { playback: Playback }) {
             <button
               key={camera}
               type="button"
-              className={styles.view}
+              className={preview.camera}
               hidden={!!expanded && !full}
               aria-label={full ? "恢复三路画面" : "放大" + name}
               onClick={() => setExpanded(full ? undefined : camera)}
             >
-              <span className={styles.missing}>
+              <span className={preview.placeholder}>
                 <CameraOff size={22} />
                 暂无画面
               </span>
@@ -148,8 +149,12 @@ function Player({ playback }: { playback: Playback }) {
                   />
                 );
               })}
-              <span className={styles.caption}>{name}</span>
-              {full ? <Minimize2 size={16} /> : <Expand size={16} />}
+              <span className={preview.caption}>{name}</span>
+              {full ? (
+                <Minimize2 className={preview.expand} size={17} />
+              ) : (
+                <Expand className={preview.expand} size={17} />
+              )}
             </button>
           );
         })}

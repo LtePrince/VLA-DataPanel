@@ -5,12 +5,14 @@ import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   Camera,
+  Download,
   FileText,
   Save,
   Settings2,
   Tag,
 } from "lucide-react";
 import { usePreference } from "@/components/settings/preferences";
+import { recordingApi } from "@/lib/api/routes";
 import { products } from "@/lib/products";
 import {
   getPlayback,
@@ -21,7 +23,12 @@ import {
   type PlaybackCamera,
   type RecordingInfo,
 } from "@/lib/recordings";
-import { bytes, duration, statusLabels } from "./recordingDisplay";
+import {
+  bytes,
+  downloadError,
+  duration,
+  statusLabels,
+} from "./recordingDisplay";
 import { cameraNames, RecordingPlayer } from "./RecordingPlayer";
 import styles from "./RecordingDetail.module.css";
 
@@ -59,11 +66,11 @@ function ProductEditor({
   }
 
   return (
-    <section className={styles.editor}>
-      <span>
-        <Tag size={15} />
+    <section className={styles.editor} aria-label="商品标签设置">
+      <h3>
+        <Tag size={16} />
         商品标签
-      </span>
+      </h3>
       <select
         aria-label="商品标签"
         value={selected}
@@ -127,15 +134,14 @@ function frameRate(playback: Playback | undefined, camera: PlaybackCamera) {
 function Metadata({
   record,
   playback,
+  onChange,
 }: {
   record: RecordingInfo;
   playback?: Playback;
+  onChange: (updated: RecordingInfo) => void;
 }) {
-  const { target_hz, units, home } = record.config ?? {};
-  const points = [
-    ["HOME", home?.home_deg],
-    ["途经点", home?.via_deg],
-  ] as const;
+  const [downloadFailure, setDownloadFailure] = useState("");
+  const { target_hz, units } = record.config ?? {};
   const utc = usePreference("time") === "utc";
   const start =
     record.started_ns == null
@@ -145,36 +151,57 @@ function Metadata({
         });
   return (
     <>
-      <dl className={styles.info}>
-        <div>
-          <dt>{utc ? "起始时间 (UTC)" : "起始时间"}</dt>
-          <dd>{start}</dd>
-        </div>
-        <div>
-          <dt>时长</dt>
-          <dd>{duration(record.duration_s)}</dd>
-        </div>
-        <div>
-          <dt>采样数</dt>
-          <dd>{record.samples ?? "—"}</dd>
-        </div>
-        <div>
-          <dt>大小</dt>
-          <dd>{bytes(record.size_bytes)}</dd>
-        </div>
-        <div>
-          <dt>关节采样频率</dt>
-          <dd>{target_hz == null ? "—" : `${target_hz} Hz`}</dd>
-        </div>
-      </dl>
+      <div className={styles.summary}>
+        <dl className={styles.info}>
+          <div>
+            <dt>{utc ? "起始时间 (UTC)" : "起始时间"}</dt>
+            <dd>{start}</dd>
+          </div>
+          <div>
+            <dt>时长</dt>
+            <dd>{duration(record.duration_s)}</dd>
+          </div>
+          <div>
+            <dt>大小</dt>
+            <dd>{bytes(record.size_bytes)}</dd>
+          </div>
+        </dl>
+        <form
+          action={recordingApi.download(record.session_id)}
+          method="get"
+          target="recording-download"
+          onSubmit={() => {
+            setDownloadFailure("");
+            onChange({ ...record, downloading: true, can_edit_product: false });
+          }}
+        >
+          <button
+            type="submit"
+            disabled={!record.can_download || record.downloading}
+          >
+            <Download size={16} />
+            {record.downloading ? "下载中" : "下载"}
+          </button>
+        </form>
+        <iframe
+          hidden
+          title="采集记录下载"
+          name="recording-download"
+          onLoad={(event) => {
+            const message = downloadError(event.currentTarget);
+            if (message) setDownloadFailure(message);
+          }}
+        />
+      </div>
+      {downloadFailure && <p role="alert">{downloadFailure}</p>}
       <div className={styles.devices}>
-        <div>
+        <section>
           <h3 title="按各路归档图像的接收时间计算，同一帧只计一次">
             <Camera size={16} />
             相机归档帧率
             {units?.depth && <small>深度单位 {units.depth}</small>}
           </h3>
-          <dl className={styles.cameras}>
+          <dl>
             {playbackCameras.map((camera) => (
               <div key={camera}>
                 <dt>{cameraNames[camera]}</dt>
@@ -182,48 +209,38 @@ function Metadata({
               </div>
             ))}
           </dl>
-        </div>
-        <div>
-          <div className={styles.armHeader}>
-            <h3>
-              <Settings2 size={16} />
-              双臂配置
-            </h3>
-            {units?.joints && <small>关节采样单位 {units.joints}</small>}
-            <button disabled type="button" title="关节回放功能尚未开放">
-              Replay
-            </button>
-          </div>
-          {home?.home_deg || home?.via_deg ? (
-            <table aria-label="双臂共用关节角">
-              <thead>
-                <tr>
-                  <th scope="col">关节</th>
-                  {[1, 2, 3, 4, 5, 6, 7].map((j) => (
-                    <th key={j} scope="col">
-                      J{j}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {points.map(
-                  ([label, angles]) =>
-                    angles && (
-                      <tr key={label}>
-                        <th scope="row">{label}</th>
-                        {angles.map((angle, i) => (
-                          <td key={i}>{angle}°</td>
-                        ))}
-                      </tr>
-                    ),
-                )}
-              </tbody>
-            </table>
-          ) : (
-            <p>此记录未保存 HOME 与途经点</p>
-          )}
-        </div>
+        </section>
+        <section className={styles.arms} aria-label="双臂配置">
+          <h3>
+            <Settings2 size={16} />
+            双臂配置
+          </h3>
+          <dl>
+            <div>
+              <dt>关节采样频率</dt>
+              <dd>{target_hz == null ? "—" : `${target_hz} Hz`}</dd>
+            </div>
+            <div>
+              <dt>关节采样单位</dt>
+              <dd>{units?.joints ?? "—"}</dd>
+            </div>
+            <div>
+              <dt>采样数</dt>
+              <dd>{record.samples ?? "—"}</dd>
+            </div>
+          </dl>
+          <dl>
+            <div>
+              <dt>左臂关节回放</dt>
+              <dd>
+                <button disabled type="button" title="左臂关节回放功能尚未开放">
+                  Replay
+                </button>
+              </dd>
+            </div>
+          </dl>
+        </section>
+        <ProductEditor record={record} onSaved={onChange} />
       </div>
       {record.error && <p role="alert">{record.error}</p>}
     </>
@@ -255,28 +272,29 @@ export function RecordingDetail({ id }: { id: string }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
     async function refresh() {
       try {
         const item = await getRecording(id, controller.signal);
         if (controller.signal.aborted) return;
         setRecord(item);
-        if (
-          item.status === "recording" ||
-          item.status === "saving" ||
-          item.downloading
-        )
-          timer = setTimeout(refresh, 3000);
       } catch (cause) {
         if (!controller.signal.aborted) setError((cause as Error).message);
       }
     }
     void refresh();
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
+    return () => controller.abort();
   }, [id, attempt]);
+
+  useEffect(() => {
+    if (!record || error) return;
+    const busy = record.status === "recording" || record.status === "saving";
+    if (!busy && !record.downloading) return;
+    const timer = setTimeout(
+      () => setAttempt((n) => n + 1),
+      record.downloading ? 1000 : 3000,
+    );
+    return () => clearTimeout(timer);
+  }, [record, error]);
 
   return (
     <>
@@ -313,9 +331,12 @@ export function RecordingDetail({ id }: { id: string }) {
                 采集信息
               </h2>
               <code>{record.session_id}</code>
-              <ProductEditor record={record} onSaved={setRecord} />
             </div>
-            <Metadata record={record} playback={playback} />
+            <Metadata
+              record={record}
+              playback={playback}
+              onChange={setRecord}
+            />
           </section>
           <RecordingPlayer
             status={record.status}

@@ -129,7 +129,9 @@ test("现场确认后先闭合再张开，刷新恢复预览，只有确认保�
   const card = panel(page);
   await expect(card).toContainText("舵机 ID 1");
   await expect(card).toContainText("机械量程 0–178 mm");
-  await expect(card).toContainText("张开目标 110 mm");
+  const metrics = card.getByLabel("开合参数");
+  await expect(metrics.locator("dt")).toHaveText(["张开目标"]);
+  await expect(metrics.locator("dd")).toHaveText(["110 mm"]);
   await expect(button(page, "速度校正")).toBeDisabled();
   await button(page, "开始自动标定").click();
   await button(page, "取消").click();
@@ -271,8 +273,13 @@ test("速度校正只提交一次，对比实测和目标闭合耗时并展示�
   await page.setViewportSize({ width: 320, height: 780 });
   await page.goto("/settings");
   const card = panel(page);
-  await expect(card).toContainText("开合设定 speed 400");
-  await expect(card).toContainText("目标闭合耗时 1 s");
+  const metrics = card.getByLabel("开合参数");
+  await expect(metrics.locator("dt")).toHaveText([
+    "张开目标",
+    "开合速度设定",
+    "目标闭合耗时",
+  ]);
+  await expect(metrics.locator("dd")).toHaveText(["110 mm", "400", "1 s"]);
   await button(page, "速度校正").click();
   const dialog = page.getByRole("dialog", { name: "左夹爪 · 速度校正" });
   await expect(dialog).toContainText(/张开至 110 mm.*闭合计时.*20%.*失能/);
@@ -294,17 +301,18 @@ test("速度校正只提交一次，对比实测和目标闭合耗时并展示�
   await expect(card).toContainText("速度设定已保存");
   await expect(button(page, "保存标定结果")).toHaveCount(0);
   await page.reload();
-  await expect(card).toContainText("开合设定 speed 240");
+  await expect(metrics.locator("dd")).toHaveText(["110 mm", "240", "1 s"]);
   await expect(card).toContainText("本次未复测新设定");
-  await expect(card.locator("dt")).toHaveText([
+  const report = card.getByLabel("速度校正结果");
+  await expect(report.locator("dt")).toHaveText([
     "闭合行程",
     "实测闭合耗时",
     "目标闭合耗时",
     "实测平均速度",
     "结束负载",
-    "开合设定 speed",
+    "开合速度设定",
   ]);
-  await expect(card.locator("dd")).toHaveText([
+  await expect(report.locator("dd")).toHaveText([
     "110.0 mm",
     "0.600 s",
     "1.000 s",
@@ -333,8 +341,9 @@ test("仅有旧目标速度时保留位置标定和历史实测值，不允许�
   await expect(card).not.toContainText(/目标闭合耗时|200 mm\/s/);
   state = { ...speedSaved, ...legacyGoal };
   await page.reload();
-  await expect(card.locator("dd").nth(1)).toHaveText("0.600 s");
-  await expect(card.locator("dd").nth(2)).toHaveText("—");
+  const readings = card.getByLabel("速度校正结果").locator("dd");
+  await expect(readings.nth(1)).toHaveText("0.600 s");
+  await expect(readings.nth(2)).toHaveText("—");
   await expect(button(page, "速度校正")).toBeDisabled();
   expect(writes).toEqual([]);
 });

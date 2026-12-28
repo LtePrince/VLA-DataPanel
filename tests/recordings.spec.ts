@@ -201,7 +201,8 @@ test.describe("数据详情", () => {
     await page.getByRole("link", { name: "详情 " + first }).click();
     await expect(page).toHaveURL(origin + "/data/" + first);
     await expect(page.getByRole("heading", { name: "数据详情" })).toBeVisible();
-    const select = page.getByLabel("商品标签");
+    await expect(page.getByText(/HOME 备份/)).toHaveCount(0);
+    const select = page.getByRole("combobox", { name: "商品标签" });
     await expect(select).toHaveValue("");
     const path = endpoint + "/" + first + "/product";
     const tag = { id: "P003", name: "汤米线" };
@@ -225,15 +226,34 @@ test.describe("数据详情", () => {
     await expect(page).toHaveURL(origin + "/data");
   });
 
-  test("顶部显示归档配置，按各路图像时间戳独立计算帧率", async ({ page }) => {
+  test("采集信息分栏展示相机归档帧率、双臂采样配置和商品标签", async ({
+    page,
+  }) => {
     rows[1].can_edit_product = true;
     await page.goto("/data/" + second);
     const info = page.getByRole("region", { name: "采集信息" });
+    const arms = info.getByRole("region", { name: "双臂配置" });
+    const editor = info.getByRole("region", { name: "商品标签设置" });
+    const columns = arms.locator("dl");
+    await expect(columns).toHaveCount(2);
+    const sampling = columns.first();
+    const replay = columns.last();
+    const frequency = sampling
+      .locator("div")
+      .filter({ hasText: "关节采样频率" });
+    await expect(frequency).toContainText("50 Hz");
+    await expect(info.getByText("关节采样频率")).toHaveCount(1);
     await expect(
-      info.getByRole("button", { name: "Replay", exact: true }),
+      sampling.locator("div").filter({ hasText: "关节采样单位" }),
+    ).toContainText("rad");
+    await expect(info.getByText("采样数", { exact: true })).toHaveCount(1);
+    const samples = sampling.locator("div").filter({ hasText: "采样数" });
+    await expect(samples).toContainText("1234");
+    await expect(replay.locator("dt")).toHaveText("左臂关节回放");
+    await expect(
+      replay.getByRole("button", { name: "Replay", exact: true }),
     ).toBeDisabled();
     for (const [label, hz] of [
-      ["关节采样频率", "50 Hz"],
       ["腕部相机", "30 Hz"],
       ["Gemini 彩色", "15 Hz"],
       ["Gemini 深度", "10 Hz"],
@@ -242,24 +262,82 @@ test.describe("数据详情", () => {
         info.locator("dl > div").filter({ hasText: label }),
       ).toContainText(hz);
     }
-    for (const text of ["rad", "mm", "-63.85", "-72.08"]) {
-      await expect(info).toContainText(text);
-    }
+    await expect(info).toContainText("mm");
+    await expect(info.getByRole("table")).toHaveCount(0);
     await expect(info).not.toContainText(
-      /主臂|从臂|相机朝下 HOME|camdown_20261202/,
+      /主臂|从臂|HOME|manifest\.json|途经点|camdown_20261202|-63\.85|-72\.08/,
     );
-    await page.getByLabel("商品标签").selectOption("P003");
-    await button(page, "保存标签").click();
-    await expect(page.getByText("商品标签已保存")).toBeVisible();
-    await expect(info).toContainText("-63.85");
+    const select = editor.getByRole("combobox", { name: "商品标签" });
+    const save = editor.getByRole("button", { name: "保存标签" });
+    await select.selectOption("P003");
+    await save.click();
+    await expect(editor.getByText("商品标签已保存")).toBeVisible();
+    await expect(frequency).toContainText("50 Hz");
+    await expect(samples).toContainText("1234");
     await page.setViewportSize({ width: 375, height: 812 });
-    const angles = info.getByRole("table", { name: "双臂共用关节角" });
-    await angles.scrollIntoViewIfNeeded();
-    await expect(angles.getByText("17.64°")).toBeInViewport();
-    await expect(angles.getByText("J7", { exact: true })).toBeInViewport();
+    await arms.scrollIntoViewIfNeeded();
+    await expect(frequency).toBeInViewport();
+    await editor.scrollIntoViewIfNeeded();
+    await expect(select).toBeInViewport();
+    await expect(save).toBeInViewport();
     expect(await info.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
       true,
     );
+  });
+
+  test("详情页下载当前记录的 ZIP，下载失败留在原页，保存中禁用下载", async ({
+    page,
+  }) => {
+    const info = page.getByRole("region", { name: "采集信息" });
+    const download = info.getByRole("button", { name: "下载", exact: true });
+    await page.goto("/data/" + active);
+    await expect(download).toBeDisabled();
+    await page.goto("/data/" + first);
+    const pending = page.waitForEvent("download");
+    await download.click();
+    const file = await pending;
+    expect(file.suggestedFilename()).toBe(first + ".zip");
+    expect(await file.failure()).toBeNull();
+    expect(operations).toEqual([
+      ["GET", `${endpoint}/${first}/download`, null],
+    ]);
+    fail = "download";
+    await download.click();
+    await expect(info.getByRole("alert")).toContainText("记录正在保存");
+    await expect(page).toHaveURL(origin + "/data/" + first);
+  });
+
+  test("三路回放与采集预览同布局，放大后按 Esc 恢复", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/data/" + first);
+    const wrist = button(page, "放大腕部相机");
+    const color = button(page, "放大Gemini 彩色");
+    const depth = button(page, "放大Gemini 深度");
+    const bounds = () =>
+      Promise.all(
+        [wrist, color, depth].map(async (view) => (await view.boundingBox())!),
+      );
+
+    await depth.click();
+    await expect(wrist).toBeHidden();
+    await button(page, "恢复三路画面").press("Escape");
+    await expect(wrist).toBeVisible();
+    const [left, topRight, bottomRight] = await bounds();
+    expect(left.x + left.width).toBeLessThan(topRight.x);
+    expect(left.y).toBeCloseTo(topRight.y, 0);
+    expect(topRight.x).toBeCloseTo(bottomRight.x, 0);
+    expect(topRight.y + topRight.height).toBeLessThan(bottomRight.y);
+    expect(left.y + left.height).toBeCloseTo(
+      bottomRight.y + bottomRight.height,
+      0,
+    );
+
+    await page.setViewportSize({ width: 640, height: 812 });
+    const [top, lowerLeft, lowerRight] = await bounds();
+    expect(top.y + top.height).toBeLessThan(lowerLeft.y);
+    expect(lowerLeft.y).toBeCloseTo(lowerRight.y, 0);
+    expect(lowerLeft.x + lowerLeft.width).toBeLessThan(lowerRight.x);
+    expect(top.x + top.width).toBeCloseTo(lowerRight.x + lowerRight.width, 0);
   });
 
   test("窄屏可播放和暂停，拖到片尾三路画面同步更新，关节回放始终禁用", async ({
@@ -301,7 +379,9 @@ test.describe("数据详情", () => {
     fail = "playback";
     await page.goto("/data/" + first);
     await expect(page.getByText(/录像索引缺失/)).toBeVisible();
-    await expect(page.getByLabel("商品标签")).toBeEnabled();
+    await expect(
+      page.getByRole("combobox", { name: "商品标签" }),
+    ).toBeEnabled();
     await expect(button(page, "Replay")).toBeDisabled();
     expect(operations).toEqual([]);
   });

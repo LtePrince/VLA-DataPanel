@@ -34,3 +34,18 @@ export function duration(seconds: number | null) {
 export function totalSize(rows: RecordingInfo[]) {
   return bytes(rows.reduce((sum, row) => sum + row.size_bytes, 0));
 }
+
+// 原生附件由浏览器接收，只有初始空页或下载出错时才会加载框架文档。
+export function downloadError(frame: HTMLIFrameElement): string | undefined {
+  const doc = frame.contentDocument;
+  if (doc?.URL === "about:blank") return;
+  try {
+    const response = JSON.parse(
+      doc?.querySelector("pre")?.textContent ?? doc?.body?.textContent ?? "",
+    );
+    if (typeof response.error === "string") return response.error;
+  } catch {
+    // 网关或浏览器也可能返回非 JSON 错误页。
+  }
+  return "下载失败，请刷新后重试";
+}

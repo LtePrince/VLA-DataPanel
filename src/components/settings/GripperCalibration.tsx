@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   Gauge,
+  Info,
   Play,
   RulerDimensionLine,
   Save,
@@ -31,6 +32,54 @@ const rows: [string, (v: CalibrationValues) => number | undefined][] = [
   ["零点偏移", (v) => v.offset_raw],
 ];
 
+function SettingsSummary({ data }: { data: Calibration }) {
+  const { current, speed, target_close_s } = data;
+  const target = current?.target_open_mm;
+  return (
+    <>
+      {(target != null || speed != null) && (
+        <dl className={styles.metrics} aria-label="开合参数">
+          {target != null && (
+            <div>
+              <dt>张开目标</dt>
+              <dd className={styles.target}>
+                {target} <small>mm</small>
+              </dd>
+            </div>
+          )}
+          {speed != null && (
+            <div title="舵机速度上限寄存器（speed）设定值">
+              <dt>开合速度设定</dt>
+              <dd>{speed}</dd>
+            </div>
+          )}
+          {speed != null && target_close_s != null && (
+            <div>
+              <dt>目标闭合耗时</dt>
+              <dd>
+                {target_close_s} <small>s</small>
+              </dd>
+            </div>
+          )}
+        </dl>
+      )}
+      {current && (
+        <div className={styles.range}>
+          <span>
+            {target == null ? "最大开度 " : "机械量程 0–"}
+            {current.open_mm} mm
+          </span>
+          {target != null && current.open_mm > 0 && (
+            <span className={styles.ruler} aria-hidden="true">
+              <span style={{ width: `${(target / current.open_mm) * 100}%` }} />
+            </span>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 function Values({
   current,
   result,
@@ -42,7 +91,7 @@ function Values({
     <table className={styles.values} aria-label="左夹爪标定参数">
       <thead>
         <tr>
-          <th scope="col">参数（格）</th>
+          <th scope="col">标定参数（格）</th>
           <th scope="col">当前值</th>
           <th scope="col">新标定值</th>
         </tr>
@@ -52,7 +101,11 @@ function Values({
           <tr key={label}>
             <th scope="row">{label}</th>
             <td>{current ? (value(current) ?? "—") : "—"}</td>
-            <td data-result={!!result}>
+            <td
+              data-changed={
+                !!result && (!current || value(result) !== value(current))
+              }
+            >
               {result ? (value(result) ?? "—") : "—"}
             </td>
           </tr>
@@ -78,7 +131,7 @@ function SpeedReport({
     ],
     ["实测平均速度", `${result.measured_mm_s.toFixed(1)} mm/s`],
     ["结束负载", `${(result.end_load / 10).toFixed(1)}%`],
-    ["开合设定 speed", `${result.old_speed} → ${result.new_speed}`],
+    ["开合速度设定", `${result.old_speed} → ${result.new_speed}`],
   ];
   return (
     <dl className={styles.report} aria-label="速度校正结果">
@@ -200,37 +253,22 @@ export function GripperCalibration() {
           <span
             role="status"
             className={styles.phase}
+            data-active={active || ready}
             data-warn={!!readError || data?.state === "failed"}
           >
             {status}
           </span>
+          <div className={styles.device}>
+            ST3215
+            {data?.servo_id != null && <span>舵机 ID {data.servo_id}</span>}
+          </div>
         </header>
-        <div className={styles.device}>
-          ST3215
-          {data?.servo_id != null && <span>舵机 ID {data.servo_id}</span>}
-          {data?.current && (
-            <span>
-              {data.current.target_open_mm == null
-                ? "最大开度 "
-                : "机械量程 0–"}
-              {data.current.open_mm} mm
-            </span>
-          )}
-          {data?.current?.target_open_mm != null && (
-            <span>张开目标 {data.current.target_open_mm} mm</span>
-          )}
-        </div>
-        <p>
-          {live
-            ? "自动测量开合端点。夹持目标为全闭点减 100 格。"
-            : "演示模式未连接 DataCenter，无法操作左夹爪。"}
-        </p>
-        {data?.speed != null && (
-          <p>
-            开合设定 speed {data.speed}
-            {data.target_close_s != null && (
-              <> · 目标闭合耗时 {data.target_close_s} s</>
-            )}
+        {data && <SettingsSummary data={data} />}
+        {!live && <p>演示模式未连接 DataCenter，无法操作左夹爪。</p>}
+        {live && !active && !ready && data?.state !== "saved" && (
+          <p className={styles.hint}>
+            <Info size={15} aria-hidden="true" />
+            自动测量开合端点，夹持目标为全闭点减 100 格。
           </p>
         )}
         {active && (
@@ -266,7 +304,7 @@ export function GripperCalibration() {
           {active ? (
             <button
               type="button"
-              className={common.stop}
+              className={styles.stop}
               disabled={!!pending || stopRequested}
               onClick={() => submit("cancel")}
             >
