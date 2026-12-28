@@ -12,12 +12,13 @@
 | [components/layout](../../src/components/layout)                                                           | 顶部导航、时钟、全屏、演示说明、星空背景及通用页标题。状态页单独组合带左右臂选择的标题。       |
 | [components/arm](../../src/components/arm)                                                                 | ArmStatus 组装三维视图、状态卡片和关节表，useArmFeedback 管理查询和反馈状态。                  |
 | [components/collection](../../src/components/collection)                                                   | 现场控制、预览、HOME 弹窗、状态轮询及演示批次。                                                |
-| [components/data](../../src/components/data)                                                               | 批次列表和质检详情。用 `/data?batch=…` 定位批次。                                              |
+| [components/data](../../src/components/data)                                                               | 现场采集记录、磁盘空间、下载与删除。演示时用 `/data?batch=…` 定位批次和质检详情。              |
 | [lib/samples](../../src/lib/samples)                                                                       | 共享演示批次、存储适配器与模型版本。原始判定和复核分开保留，锁定记录的原判优先。               |
 | [components/models](../../src/components/models) 与 [components/inference](../../src/components/inference) | 用 `/inference?model=…` 传递版本 ID，按动作索引读取预设输出，不运行推理。                      |
 | [components/logs](../../src/components/logs)                                                               | 读取两种服务的日志、翻页、过滤、滚动跟随和导出。                                               |
 | [components/settings](../../src/components/settings)                                                       | 显示偏好、恢复默认值、浏览器存储订阅和左夹爪标定流程。                                         |
 | [lib/api/routes.ts](../../src/lib/api/routes.ts)                                                           | 提供按机械臂、采集、管理分组的同源 URL，统一编码录像 ID。                                      |
+| [客户端](../../src/lib/recordings.ts) 和 [记录代理](../../src/lib/server/recordings.ts)                    | 校验现场采集记录、删除回执和操作请求，按会话 ID 转发下载与删除。                               |
 | [lib/server/query.ts](../../src/lib/server/query.ts)                                                       | 仅读取服务端环境配置，限定上游、校验参数、处理取消、超时与错误。                               |
 | [tests](../../tests)                                                                                       | 验证导航、采集与质检流程、模型版本传递、设置持久化和查询转发。独立模拟上游覆盖演示与实时模式。 |
 
@@ -83,6 +84,19 @@
 
 模式请求由 [armMode.ts](../../src/lib/armMode.ts) 校验原来源、原运动模式、目标来源、目标运动模式、速度比例和明确确认。只允许两个来源与两种运动模式，至少一项改变。代理仅接收同源 JSON，转发时限 5 秒，响应必须为 200 且来源与运动模式均匹配。请求结束后重新读取双臂状态，不在本地预测成功或自动启动任务。
 
+## 现场采集记录
+
+[`/data`](../../src/app/data/page.tsx) 按 `LiveArmContext` 在现场采集记录与本地演示批次之间选择。只要设置了 `DATACENTER_BACKEND_URL`，页面就从 [DataCenter 代理](../../src/app/api/v1/recordings) 读写，地址无效、请求失败或响应结构异常时报告错误。旧版 `MANAGER_BACKEND_URL` 只供独立的兼容查询使用。
+
+[DataWorkspace](../../src/components/data/DataWorkspace.tsx) 管理筛选和选中项。[RecordingOverview](../../src/components/data/RecordingOverview.tsx) 汇总全部会话和磁盘空间，[RecordingTable](../../src/components/data/RecordingTable.tsx) 展示筛选结果，[DeleteDialog](../../src/components/data/DeleteDialog.tsx) 在确认前列出即将移除的记录。
+
+[useRecordings](../../src/components/data/useRecordings.ts) 读取 `{recordings, disk}`。每条记录包含 `session_id`、时间戳 `started_ns` 和 `ended_ns`、时长 `duration_s`、样本数 `samples`、占用 `size_bytes`、状态 `status`、错误 `error` 及 `downloading`、`can_download`、`can_delete`。时间和样本数允许为空，时间只作展示。状态可为 `complete`、`incomplete`、`recording`、`saving` 或 `abnormal`。磁盘容量、已用与剩余空间取自 `disk.total_bytes`、`disk.used_bytes` 和 `disk.free_bytes`。操作前后均以服务器返回的权限和最新列表为准。
+
+代理只允许 DataCenter 生成的会话编号，格式如 `20261228T101203Z-1a2b3c4d5e`。所有路由拒绝查询参数和跨源请求，POST 和 DELETE 必须带同源 Origin，请求体最多 1 MiB。批量操作拒绝空列表、重复编号和其他字段。列表及删除请求等待上游最多 60 秒。
+
+- 单条下载使用原生链接。批量下载用原生 POST 表单，多个同名的 `session_ids` 字段由代理转换成 `{"session_ids":[…]}`。上游返回 ZIP 时校验内容类型和附件名，单条为 `<会话编号>.zip`，多条为 `recordings-<数量>.zip`。代理将响应体直接转发给浏览器，禁用缓存和代理缓冲，下载不设固定总时限。取消下载时向上游传递断开信号。页面通过同源隐藏框读取下载失败的 JSON。
+- 单条删除用 DELETE 提交 `{"confirmed":true}`，批量删除用 POST 提交 `{"session_ids":[…],"confirmed":true}`。代理与浏览器都核对 `deleted` 数组是否与所选编号一致。删除请求只发一次。上游业务错误保留状态码，将 `detail` 转为 `error` 展示。
+
 ## 本机程序日志
 
 [`GET /api/v1/logs`](../../src/app/api/v1/logs/route.ts) 由 Next.js 直接读取同机同用户的 systemd 日志。只在 `DATACENTER_BACKEND_URL` 配置为回环地址时启用。DataCenter 无需在线，查看日志也不会产生额外的 DataCenter HTTP 访问记录。接口执行同源检查，禁用缓存。只有 `source=datacenter` 和 `source=datapanel` 两个来源，可选一个 `before` 或 `after` 游标。其他参数和重复参数返回 400。
@@ -109,12 +123,17 @@
 | `/api/v1/collector/actions/{action}`          | `DATACENTER_BACKEND_URL` | `/api/collection/actions/{action}`          | POST 提交白名单动作                    |
 | `/api/v1/collector/cameras/{camera}`          | `DATACENTER_BACKEND_URL` | `/api/collection/cameras/{camera}`          | GET 预览三路 MJPEG 及完整腕部视野      |
 | `/api/v1/collector/cameras/{camera}/snapshot` | `DATACENTER_BACKEND_URL` | `/api/collection/cameras/{camera}/snapshot` | GET 下载当前镜头与关节 ZIP             |
+| `/api/v1/recordings`                          | `DATACENTER_BACKEND_URL` | `/api/recordings`                           | GET 采集记录和磁盘空间                 |
+| `/api/v1/recordings/{id}/download`            | `DATACENTER_BACKEND_URL` | `/api/recordings/{id}/download`             | GET 下载单条采集记录 ZIP               |
+| `/api/v1/recordings/download`                 | `DATACENTER_BACKEND_URL` | `/api/recordings/download`                  | POST 批量下载 ZIP                      |
+| `/api/v1/recordings/{id}`                     | `DATACENTER_BACKEND_URL` | `/api/recordings/{id}`                      | DELETE 确认删除单条记录                |
+| `/api/v1/recordings/delete`                   | `DATACENTER_BACKEND_URL` | `/api/recordings/delete`                    | POST 确认批量删除记录                  |
 | `/api/v1/manager/overview`                    | `MANAGER_BACKEND_URL`    | `/api/overview`                             | 批次列表、商品计数、处理状态和存储空间 |
 | `/api/v1/manager/rec?id=…`                    | `MANAGER_BACKEND_URL`    | `/api/rec?id=…`                             | 批次详情、标签、每条的判定和原因       |
 
 上表未标注方法的路由使用 GET。电机参数使用同源空请求 `POST /api/arms/{side}/parameters`，通过 `DATACENTER_BACKEND_URL` 原路径转发。必须带上同源 Origin，不能携带查询参数和请求体。浏览器等待上限为 2.5 秒，转发等待上限为 1.5 秒。同臂并发或 1 秒内重复查询时上游返回 429。
 
-关节和电机查询只允许 `left` 和 `right`。关节、状态和概览查询均不接受参数。详情只接受一个非空 `id`，从概览的 `recordings[].id` 取得。服务端重新编码该值，拒绝目录分隔符和 `..`。未开放标注、上传和清理接口。
+关节和电机查询只允许 `left` 和 `right`。关节、状态和概览查询均不接受参数。旧版管理服务的详情只接受一个非空 `id`，从概览的 `recordings[].id` 取得。服务端重新编码该值，拒绝目录分隔符和 `..`。旧版管理服务未开放标注、上传和清理接口。
 
 动作只允许 `preview_on`、`preview_off`、`return_home`、`shadow_on`、`shadow_off`、`start`、`stop`，携带 session、confirmed，回位附带 revision。仅在影子跟随中打开确认框并确认回位时额外发送 `resume_shadow: true`，独立回位不传。该字段仅允许出现在 `return_home` 请求中，传入时必须为布尔真值。后端复核请求与当前影子状态一致性。HOME 保存需要两组七轴角度、revision 和 confirmed。写请求要求同源 Origin 和 JSON。预览仅允许 wrist、wrist-full、gemini 和 depth。腕部放大时切换到 wrist-full，关闭时恢复 wrist。[流转发](../../src/lib/server/collectorStream.ts) 校验 MIME 和分隔符，客户端断开或连续 7 秒没有完整 JPEG 时释放上游。放大画面时卸载原位置的流。
 
@@ -124,5 +143,5 @@
 
 - 只按代码内的映射访问上游。拒绝地址中的凭据、附加路径、查询和片段。浏览器不能指定目标服务地址。
 - 校验请求携带的 Origin 和跨站标记。上游请求不携带浏览器的 Cookie 或 Authorization，不跟随重定向。当前没有用户认证层，接入真实数据时应限制服务的访问范围。
-- 禁用缓存，取消请求时向上游传递取消信号。除预览流和快照附件外只转发 JSON 内容及 HTTP 状态码，不把上游 Cookie 发给浏览器。保留上游返回的业务错误，例如未知批次的 404。
-- 参数错误返回 400，跨源校验失败返回 403，不支持的请求方法返回 405。配置缺失或无效返回 503，上游不可达、重定向或不返回有效 JSON 时返回 502，超时返回 504。DataCenter 查询超时 1.5 秒，管理查询超时 10 秒。
+- 禁用缓存，取消请求时向上游传递取消信号。除预览流、快照和采集记录附件外只转发 JSON 内容及 HTTP 状态码，不把上游 Cookie 发给浏览器。保留上游返回的业务错误，例如未知批次的 404。
+- 参数错误返回 400，跨源校验失败返回 403，不支持的请求方法返回 405。配置缺失或无效返回 503，上游不可达、重定向或不返回有效 JSON 时返回 502，超时返回 504。通用查询代理中 DataCenter 查询超时 1.5 秒，旧版管理查询超时 10 秒。

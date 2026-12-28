@@ -20,6 +20,15 @@ export const collectorApi = {
     `/api/v1/collector/actions/${action}`,
 } as const;
 
+const recordings = "/api/v1/recordings";
+export const recordingApi = {
+  list: recordings,
+  download: (id: string) => `${recordings}/${encodeURIComponent(id)}/download`,
+  downloadMany: `${recordings}/download`,
+  delete: (id: string) => `${recordings}/${encodeURIComponent(id)}`,
+  deleteMany: `${recordings}/delete`,
+} as const;
+
 export const managerApi = {
   overview: "/api/v1/manager/overview",
   recording: (id: string) =>
