@@ -50,6 +50,12 @@
 - 设备状态演示字段参考 [DataCenter 协作锁](../../../VLA-DataCenter/src/vla_datacenter/drivers/arm/control.py) 和 [NERO 驱动](../../../VLA-DataCenter/src/vla_datacenter/drivers/arm/nero.py)。控制锁持有者与控制器反馈分别建模。浏览器不会执行 Python、获取锁或读取 CAN。
 - 机械臂状态页提供被动反馈和手动参数查询。采集页只连接 VLA-DataCenter。管理查询保留供联调。配置地址及页面加载不会自动开启设备。
 
+## 左臂六点标定
+
+`/calibration` 由 `components/calibration` 组装。全局 Provider 在标定页读取 `state`，离页后仅在有任务或本浏览器有待核对的任务标记时读取 `active`。状态按服务端任务恢复，浏览器不会自动重发上次的运动命令。采集页识别可选 `motion_task`，原有状态枚举与录像格式不变。设置页的夹爪行程标定和标定采集使用各自的接口。
+
+`/api/calibration/[...parts]` 只转发状态、预览、参考图、历史、图像、下载和 `POST actions`。代理校验同源、数据来源与路径，禁用缓存和重定向。请求体携带 `demo` 标记，代理验证它与当前配置匹配后再移除。标定服务默认使用 `DATACENTER_BACKEND_URL`。该变量为空时才允许使用指向 127.0.0.1 的 `CALIBRATION_DEMO_URL`。未配置两者时只显示连接提示。独立演示不启用现场采集与设备控制。
+
 ## 左夹爪标定
 
 [GripperCalibration](../../src/components/settings/GripperCalibration.tsx) 提供现场确认和结果预览，演示时不发送请求。[useCalibration](../../src/components/settings/useCalibration.ts) 在现场进入页面时读取当前任务，寻端和测速中每轮间隔 600 ms，其他阶段间隔 4 秒。提交动作时暂停轮询，写入只发一次，响应丢失后重新查询。刷新页面只恢复 DataCenter 仍持有的任务和结果。浏览器不保存标定值。
@@ -123,7 +129,7 @@
 
 ## 路由映射
 
-浏览器只访问本站。通过服务端环境变量为两个上游分别设置 HTTP(S) 源地址，包括协议、主机和端口。地址示例见 [.env.example](../../.env.example)。留空可以独立打开七个页面。
+浏览器只访问本站。通过服务端环境变量为两个上游分别设置 HTTP(S) 源地址，包括协议、主机和端口。地址示例见 [.env.example](../../.env.example)。留空可以打开八个页面，标定采集需要单独配置演示服务或 DataCenter。
 
 | 本站路径                                          | 环境变量                 | Python 服务路径                                | 内容                                   |
 | ------------------------------------------------- | ------------------------ | ---------------------------------------------- | -------------------------------------- |

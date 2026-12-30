@@ -69,7 +69,7 @@
 .nav {
   align-self: stretch;
   align-items: stretch;
-  gap: clamp(15px, 2vw, 36px);
+  gap: clamp(12px, 1.48vw, 30px);
 }
 .nav a {
   position: relative;
@@ -191,7 +191,7 @@
     --focus: 58%;
   }
 }
-@media (max-width: 1050px) {
+@media (max-width: 1130px) {
   .top {
     flex-wrap: wrap;
     gap: 0;
@@ -237,8 +237,9 @@
     flex: 1 0 auto;
     font-size: 13px;
   }
-  .nav a:nth-child(-n + 3) {
-    flex-basis: 33.33%;
+  .nav a:nth-child(n) {
+    flex-basis: 25%;
+    font-size: clamp(11px, 3.4vw, 13px);
   }
   .nav a[aria-current]::after {
     inset: auto 21% -1px;

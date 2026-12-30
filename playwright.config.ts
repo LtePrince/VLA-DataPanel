@@ -24,6 +24,7 @@ export default defineConfig({
     env: {
       DATACENTER_BACKEND_URL: upstream ? `http://127.0.0.1:${upstream}` : "",
       MANAGER_BACKEND_URL: "http://127.0.0.1:3212",
+      CALIBRATION_DEMO_URL: "",
     },
   })),
 });

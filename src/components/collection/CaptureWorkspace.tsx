@@ -172,7 +172,10 @@ export function CaptureWorkspace() {
       });
   }
   function control(action: CollectorAction | "edit") {
-    const why = action === "edit" && state && !pending ? null : reason(action);
+    const why =
+      action === "edit" && state && !pending && !state.motion_task
+        ? null
+        : reason(action);
     const tip =
       typeof why === "string" ? { label: undefined, detail: why } : why;
     return {

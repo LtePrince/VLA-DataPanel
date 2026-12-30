@@ -21,7 +21,11 @@ export default async function RootLayout({
     <html lang="zh-CN">
       <body>
         <LiveArmContext value={live}>
-          <AppShell>{children}</AppShell>
+          <AppShell
+            localDemo={Boolean(!live && process.env.CALIBRATION_DEMO_URL)}
+          >
+            {children}
+          </AppShell>
         </LiveArmContext>
       </body>
     </html>

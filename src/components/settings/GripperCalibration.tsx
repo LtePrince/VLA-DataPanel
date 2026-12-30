@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useCalibrationJob } from "@/components/calibration/Provider";
 import {
   Gauge,
   Info,
@@ -219,7 +220,9 @@ export function GripperCalibration() {
   const [confirm, setConfirm] = useState<CalibrationStart | null>(null);
   const active = running(data?.state);
   const ready = data?.state === "ready";
-  const blocked = !data || !!pending || !!readError || !!data.blocked_reason;
+  const poseJob = useCalibrationJob();
+  const blocked =
+    !!poseJob || !data || !!pending || !!readError || !!data.blocked_reason;
   const canStart = !blocked && !active && !ready && !!data.current;
   const canSpeed =
     canStart &&

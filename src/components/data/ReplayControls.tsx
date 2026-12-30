@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useCalibrationJob } from "@/components/calibration/Provider";
 import {
   createContext,
   useContext,
@@ -129,6 +130,7 @@ export function ReplayButton({ record }: { record: RecordingInfo }) {
   const { data, active, pending, readError, submit } =
     useContext(ReplayContext)!;
   const blocked =
+    (useCalibrationJob() && "请先停止左臂标定任务") ||
     replayRestriction(record) ||
     readError ||
     (!data

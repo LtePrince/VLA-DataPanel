@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { LiveArmContext } from "@/components/arm/LiveArmContext";
 import { usePairFeedback } from "@/components/arm/usePairFeedback";
+import { useCalibrationJob } from "@/components/calibration/Provider";
 import {
   controlBlock,
   startupBlock,
@@ -212,9 +213,24 @@ export function useCollector() {
   const live = useContext(LiveArmContext);
   const { pair: measured, refresh } = usePairFeedback(live);
   const [modes, setModes] = useState({ left: initialMode, right: initialMode });
-  const [state, setState] = useState<CollectorState | undefined>(
+  const calibration = useCalibrationJob();
+  const [source, setState] = useState<CollectorState | undefined>(
     live ? undefined : demo,
   );
+  const state =
+    calibration && source
+      ? {
+          ...source,
+          text: "左臂标定任务进行中",
+          motion_task: calibration,
+          control: live
+            ? source.control
+            : {
+                ...source.control,
+                left: { held: true, owned: true, pid: null },
+              },
+        }
+      : source;
   const pair =
     live || !state
       ? measured

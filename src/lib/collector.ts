@@ -30,6 +30,7 @@ type ArmControl = {
 };
 
 export type CollectorState = {
+  motion_task?: string;
   session: string | null;
   product?: Product | null;
   sdk_auto_motion_mode?: boolean;
@@ -101,6 +102,8 @@ export function isCollectorState(value: unknown): value is CollectorState {
   const { shadow, preview, control } = value;
   return (
     nullableText(value.session) &&
+    (value.motion_task === undefined ||
+      typeof value.motion_task === "string") &&
     (value.product == null || isProduct(value.product)) &&
     (value.sdk_auto_motion_mode === undefined ||
       typeof value.sdk_auto_motion_mode === "boolean") &&
@@ -185,6 +188,7 @@ export function blockedReason(
 ): string | null {
   const { shadow, preview, control, session } = state;
   if (action === "stop") return null;
+  if (state.motion_task) return "请先停止左臂标定任务";
   if (session !== null || state.state === "recording")
     return "请先停止数据采集";
   if (action === "shadow_off" && canStopShadowStartup(state)) return null;

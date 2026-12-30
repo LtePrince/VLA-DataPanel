@@ -46,6 +46,7 @@ test.afterAll(() => {
 const views = [
   ["机械臂状态", "/"],
   ["数据采集", "/collection"],
+  ["标定采集", "/calibration"],
   ["数据管理", "/data"],
   ["模型版本管理", "/models"],
   ["模型推理", "/inference"],
@@ -54,7 +55,7 @@ const views = [
 ] as const;
 
 for (const width of [1280, 375]) {
-  test(`七个业务页均可从导航访问，演示不请求设备，宽度 ${width}`, async ({
+  test(`八个业务页均可从导航访问，演示不请求设备，宽度 ${width}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 820 });
